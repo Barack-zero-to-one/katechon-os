@@ -42,7 +42,7 @@ from katechon.core.socle import (
 from katechon.finance.paiement import _get_retardataires, declencher_bouffage_manuel
 from katechon.finance.trust_graph import (_update_score_confiance, calculer_score_risque_fugue,
                                           enregistrer_issue, journaliser_score, texte_bilan, texte_faits,
-                                          texte_reponse_admin)
+                                          argent_en_jeu, texte_argent)
 from katechon.messaging.messages import MSG_DISSUASION
 from katechon.messaging.whatsapp import (
     _wa_send_groupe,
@@ -355,6 +355,21 @@ def notifier_prochain_bouffage():
         if not passage:
             continue
 
+        # Bouffage retenu par l'admin (BLOQUER sur une alerte Trust Graph) : rien n'est versé,
+        # l'admin reçoit le rappel de ses deux sorties. Jamais d'interception ni de saisie.
+        if passage.get("bloque_admin_le"):
+            try:
+                wa_admins_tontine(t["id"],
+                    f"⛔ *BOUFFAGE RETENU PAR L'ADMIN — {t['nom']}*\n\n"
+                    f"Le bouffage de *{passage.get('nom_complet') or '?'}* prévu aujourd'hui n'est pas versé "
+                    f"(retenu le {passage['bloque_admin_le']:%d/%m}).\n\n"
+                    f"Pour le verser : *DEBLOQUER {passage['id']}* dans le menu admin.\n"
+                    f"Pour le passer en fin de liste : répondez *DERNIER* à l'alerte de 05:33.\n\n"
+                    f"_TontineBot Pro — BADF Ltd_")
+            except Exception as e:
+                log.error(f"rappel bouffage retenu #{passage['id']} : {e}")
+            continue
+
         # Membre non encore enrôlé
         if not passage.get("membre_id"):
             wa_admins_tontine(t["id"],
@@ -399,8 +414,8 @@ def notifier_prochain_bouffage():
 
         # ── Trust Graph — alerte admin au moment du bouffage ─────────────────
         score_trust = calculer_score_risque_fugue(conn, passage["mbr_id"], t["id"])
-        ref_tg = journaliser_score(score_trust, passage["mbr_id"], t["id"], "bouffage",
-                                   passage.get("id"), passage.get("cycle"))
+        journaliser_score(score_trust, passage["mbr_id"], t["id"], "bouffage",
+                          passage.get("id"), passage.get("cycle"))
         if score_trust["niveau"] == "erreur":
             # Échec du calcul — ne JAMAIS traiter comme "zéro risque" (fail-open).
             # Le bouffage se poursuit (pas de blocage automatique sur une erreur
@@ -423,10 +438,10 @@ def notifier_prochain_bouffage():
                 f"Bénéficiaire : *{passage['nom_complet']}*\n"
                 f"Score fugue  : *{score_trust['score']}/100* {emoji_tg}\n\n"
                 f"{texte_faits(score_trust.get('faits'), score_trust['signaux'], '  ')}\n"
-                f"_{texte_bilan(conn, score_trust['niveau'])}_\n\n"
-                f"{texte_reponse_admin(ref_tg)}\n"
-                f"👉 *{score_trust['recommandation']}*\n\n"
-                f"Le bouffage se déclenche normalement. C'est vous qui décidez.\n\n"
+                f"📊 _{texte_bilan(conn, score_trust['niveau'], score_trust['score'])}_\n"
+                f"{texte_argent(argent_en_jeu(conn, t['id'], passage['id']))}\n"
+                f"Le bouffage se déclenche normalement : il est déjà trop tard pour le retenir "
+                f"(les décisions DERNIER / BLOQUER se prennent sur l'alerte de 05:33).\n\n"
                 f"_TontineBot Pro — BADF Ltd_"
             )
             log_audit("BOUFFAGE_TRUST_ALERTE",

@@ -33,7 +33,8 @@ def _owner_trust_stats() -> str:
                 n = b["niveaux"][niveau]
                 lignes.append(f"  {niveau:<6} : {n['notes']} noté(s) | {n['mauvaises']} mauvaise(s) | "
                               f"{n['bonnes']} bonne(s) | {n['inconnues']} en attente | "
-                              f"avis admin : {n['avis_juste']} juste / {n['avis_faux']} faux")
+                              f"décisions : {n['decision_dernier']} dernier / {n['decision_bloquer']} bloquer / "
+                              f"{n['decision_laisser']} laisser")
             pr = "—" if b["precision"] is None else f"{b['precision']:.0%}"
             rp = "—" if b["rappel"] is None else f"{b['rappel']:.0%}"
             lignes.append(f"  Précision (orange+rouge) : {pr} | Rappel : {rp}")

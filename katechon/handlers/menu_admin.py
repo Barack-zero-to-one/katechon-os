@@ -53,7 +53,7 @@ from katechon.finance.trust_graph import (
     commande_admin_cas_resolu,
     commande_admin_score_risque,
     enregistrer_issue,
-    enregistrer_retour,
+    decision_admin,
     message_pause_refusee,
 )
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_kick_membre, wa_owner, wa_prive
@@ -250,11 +250,11 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
             )
 
-    # ── Avis de l'admin sur une alerte Trust Graph : "JUSTE <réf>" / "FAUX <réf> [raison]" ──
+    # ── Décision de l'admin sur une alerte Trust Graph : DERNIER / BLOQUER / LAISSER <réf> [raison] ──
     _mots = texte.strip().split(maxsplit=2)
-    if _mots and _mots[0].upper() in ("JUSTE", "FAUX"):
-        return enregistrer_retour(wa, _mots[0], _mots[1] if len(_mots) > 1 else "",
-                                  _mots[2] if len(_mots) > 2 else "")
+    if _mots and _mots[0].upper() in ("DERNIER", "BLOQUER", "LAISSER"):
+        return decision_admin(wa, _mots[0], _mots[1] if len(_mots) > 1 else "",
+                              _mots[2] if len(_mots) > 2 else "")
 
     # ── Commande prédictive : "risque [nom]" → score de risque fugue ────
     if texte.lower().startswith("risque "):
@@ -1769,8 +1769,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             if passage["statut"] != "En_attente":
                 return (f"❌ Le passage #{passage_id} n'est pas un bouffage bloqué en attente "
                         f"(statut : {passage['statut']}) : rien à débloquer.")
-            if not passage["bloque_suspect"]:
-                return f"❌ Le passage #{passage_id} n'est pas bloqué par le contrôle suspect : rien à débloquer."
+            if not passage["bloque_suspect"] and not passage.get("bloque_admin_le"):
+                return f"❌ Le passage #{passage_id} n'est pas bloqué : rien à débloquer."
             if passage["cycle"] != passage["cycle_actuel"]:
                 return (f"❌ Le passage #{passage_id} appartient au cycle {passage['cycle']}, "
                         f"terminé : rien à débloquer.")
@@ -1778,7 +1778,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             if passage.get("whatsapp") == wa:
                 return "❌ Vous ne pouvez pas débloquer votre propre bouffage."
             q(conn, """UPDATE liste_passage
-                       SET bloque_suspect=0, date_blocage=NULL
+                       SET bloque_suspect=0, date_blocage=NULL, bloque_admin_le=NULL, bloque_admin_par=NULL
                        WHERE id=%s""", (passage_id,))
             conn.commit()
         finally:
