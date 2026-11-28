@@ -41,7 +41,8 @@ from katechon.core.socle import (
 )
 from katechon.finance.paiement import _get_retardataires, declencher_bouffage_manuel
 from katechon.finance.trust_graph import (_update_score_confiance, calculer_score_risque_fugue,
-                                          enregistrer_issue, journaliser_score, texte_bilan, texte_faits)
+                                          enregistrer_issue, journaliser_score, texte_bilan, texte_faits,
+                                          texte_reponse_admin)
 from katechon.messaging.messages import MSG_DISSUASION
 from katechon.messaging.whatsapp import (
     _wa_send_groupe,
@@ -398,8 +399,8 @@ def notifier_prochain_bouffage():
 
         # ── Trust Graph — alerte admin au moment du bouffage ─────────────────
         score_trust = calculer_score_risque_fugue(conn, passage["mbr_id"], t["id"])
-        journaliser_score(score_trust, passage["mbr_id"], t["id"], "bouffage",
-                          passage.get("id"), passage.get("cycle"))
+        ref_tg = journaliser_score(score_trust, passage["mbr_id"], t["id"], "bouffage",
+                                   passage.get("id"), passage.get("cycle"))
         if score_trust["niveau"] == "erreur":
             # Échec du calcul — ne JAMAIS traiter comme "zéro risque" (fail-open).
             # Le bouffage se poursuit (pas de blocage automatique sur une erreur
@@ -423,6 +424,7 @@ def notifier_prochain_bouffage():
                 f"Score fugue  : *{score_trust['score']}/100* {emoji_tg}\n\n"
                 f"{texte_faits(score_trust.get('faits'), score_trust['signaux'], '  ')}\n"
                 f"_{texte_bilan(conn, score_trust['niveau'])}_\n\n"
+                f"{texte_reponse_admin(ref_tg)}\n"
                 f"👉 *{score_trust['recommandation']}*\n\n"
                 f"Le bouffage se déclenche normalement. C'est vous qui décidez.\n\n"
                 f"_TontineBot Pro — BADF Ltd_"

@@ -444,6 +444,17 @@ def init_db():
             details     JSONB   NOT NULL DEFAULT '{}',
             observe_le  TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )""",
+        # Avis de l'admin sur une alerte (JUSTE/FAUX) : l'étiquette humaine du Trust Graph.
+        """CREATE TABLE IF NOT EXISTS trust_retours (
+            id          SERIAL PRIMARY KEY,
+            score_id    INTEGER NOT NULL REFERENCES trust_scores(id) ON DELETE CASCADE,
+            admin_wa    TEXT    NOT NULL,
+            verdict     TEXT    NOT NULL CHECK(verdict IN ('JUSTE','FAUX')),
+            commentaire TEXT,
+            cree_le     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            modifie_le  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE(score_id, admin_wa)
+        )""",
     ]:
         try:
             c.execute("SAVEPOINT mig")

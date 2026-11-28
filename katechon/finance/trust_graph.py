@@ -22,7 +22,7 @@ __all__ = [
     "commande_admin_score_risque", "commande_admin_cas_difficile",
     "commande_admin_cas_resolu", "lever_pauses_echues", "message_pause_refusee",
     "VERSION_MODELE", "journaliser_score", "enregistrer_issue", "bilan_trust_graph", "texte_bilan",
-    "texte_faits",
+    "texte_faits", "enregistrer_retour", "texte_reponse_admin",
 ]
 
 log = logging.getLogger("BarackCorp")   # même logger que le bot : sortie inchangée
@@ -98,28 +98,88 @@ _NIVEAU = {v: k for k, v in _RANG.items()}
 
 
 def journaliser_score(res: dict, membre_id: int, tontine_id: int, contexte: str,
-                      passage_id=None, cycle=None) -> None:
-    """Garde le score, ses critères et ses faits datés dans trust_scores. Connexion
-    propre et courte : n'interfère jamais avec la transaction de l'appelant, ne lève
-    jamais, ne fait jamais échouer un job."""
+                      passage_id=None, cycle=None):
+    """Garde le score, ses critères et ses faits datés dans trust_scores et renvoie
+    l'id de la ligne (la référence TG donnée à l'admin), ou None. Connexion propre et
+    courte : n'interfère jamais avec la transaction de l'appelant, ne lève jamais, ne
+    fait jamais échouer un job."""
     if not res or res.get("niveau") not in _RANG:
-        return
+        return None
     import json
     conn = None
     try:
         conn = get_conn()
-        q(conn, """INSERT INTO trust_scores (membre_id, tontine_id, passage_id, cycle, contexte, score, niveau,
-                                             features, faits, version_modele)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s)""",
-          (membre_id, tontine_id, passage_id, cycle, contexte, res.get("score"), res["niveau"],
-           json.dumps(res.get("features") or {}, ensure_ascii=False, default=str),
-           json.dumps(res.get("faits") or [], ensure_ascii=False, default=str), VERSION_MODELE))
+        cur = q(conn, """INSERT INTO trust_scores (membre_id, tontine_id, passage_id, cycle, contexte, score, niveau,
+                                                   features, faits, version_modele)
+                         VALUES (%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s) RETURNING id""",
+                (membre_id, tontine_id, passage_id, cycle, contexte, res.get("score"), res["niveau"],
+                 json.dumps(res.get("features") or {}, ensure_ascii=False, default=str),
+                 json.dumps(res.get("faits") or [], ensure_ascii=False, default=str), VERSION_MODELE))
+        ref = cur.fetchone()[0]
         conn.commit()
+        return ref
     except Exception as e:
         log.warning(f"⚠️ journal Trust Graph non écrit m={membre_id} t={tontine_id} : {e}")
+        return None
     finally:
         if conn is not None:
             release_conn(conn)
+
+
+RETOUR_VALIDITE_JOURS = 30   # au-delà, l'alerte est trop ancienne pour un avis utile
+
+
+def texte_reponse_admin(ref) -> str:
+    """Les deux lignes qui invitent l'admin à donner son avis, ou rien sans référence."""
+    if not ref:
+        return ""
+    return (f"   Réf. *TG-{ref}*\n"
+            f"   Vous le connaissez : répondez *JUSTE {ref}* si ces signaux vous inquiètent, "
+            f"*FAUX {ref}* s'il y a une explication (vous pouvez ajouter la raison).\n")
+
+
+def enregistrer_retour(wa_admin: str, verdict: str, ref: str, commentaire: str = "") -> str:
+    """Avis JUSTE/FAUX d'un admin sur une alerte orange ou rouge, référencée TG-<id>.
+    Réservé aux admins de la tontine du score (ou au owner) ; un nouvel avis du même
+    admin remplace le précédent. Renvoie la réponse à envoyer à l'admin."""
+    from katechon.core.socle import est_owner, normaliser_numero
+    verdict = verdict.upper()
+    ref_txt = (ref or "").strip().upper().removeprefix("TG-").removeprefix("TG")
+    if verdict not in ("JUSTE", "FAUX") or not ref_txt.isdigit():
+        return ("Usage : *JUSTE <réf>* ou *FAUX <réf> [raison]*\n"
+                "La référence figure sous chaque alerte, par exemple *TG-1234*.")
+    wa = normaliser_numero(wa_admin)
+    conn = get_conn()
+    try:
+        s = fetchone(conn, """SELECT s.id, s.niveau, s.tontine_id, s.calcule_le, m.nom_complet,
+                                     s.calcule_le < NOW() - %s * INTERVAL '1 day' AS perime
+                              FROM trust_scores s JOIN membres m ON m.id = s.membre_id
+                              WHERE s.id = %s""", (RETOUR_VALIDITE_JOURS, int(ref_txt)))
+        if not s:
+            return f"❌ Référence *TG-{ref_txt}* introuvable."
+        admin = fetchone(conn, "SELECT 1 AS ok FROM admins_groupe WHERE tontine_id=%s AND whatsapp=%s",
+                         (s["tontine_id"], wa))
+        if not admin and not est_owner(wa):
+            return "❌ Vous n'êtes pas admin de la tontine de cette alerte."
+        if s["niveau"] not in ("orange", "rouge"):
+            return "❌ Seules les alertes orange ou rouge attendent votre avis."
+        if s["perime"]:
+            return f"❌ Cette alerte date de plus de {RETOUR_VALIDITE_JOURS} jours : avis non enregistré."
+        q(conn, """INSERT INTO trust_retours (score_id, admin_wa, verdict, commentaire)
+                   VALUES (%s, %s, %s, %s)
+                   ON CONFLICT (score_id, admin_wa)
+                   DO UPDATE SET verdict = EXCLUDED.verdict, commentaire = EXCLUDED.commentaire,
+                                 modifie_le = NOW()""",
+          (s["id"], wa, verdict, (commentaire or "").strip()[:500] or None))
+        conn.commit()
+    finally:
+        release_conn(conn)
+    log_audit("TRUST_RETOUR_ADMIN", f"TG-{s['id']} | {verdict} | {s['nom_complet']}", wa)
+    if verdict == "JUSTE":
+        return (f"✅ Avis enregistré : *JUSTE* pour *{s['nom_complet']}* (TG-{s['id']}).\n"
+                f"Merci. Rien n'est bloqué automatiquement : c'est vous qui décidez de la suite.")
+    return (f"✅ Avis enregistré : *FAUX* pour *{s['nom_complet']}* (TG-{s['id']}).\n"
+            f"Merci, cette explication sert à corriger le modèle.")
 
 
 def enregistrer_issue(conn, membre_id: int, tontine_id, issue: str, source: str,
@@ -168,11 +228,21 @@ def bilan_trust_graph(conn, version=None) -> dict:
         FROM s LEFT JOIN i ON i.membre_id = s.membre_id AND i.tontine_id = s.tontine_id AND i.cycle = s.cycle
         GROUP BY s.rang
     """, (version, version))
-    niveaux = {n: {"notes": 0, "mauvaises": 0, "bonnes": 0, "inconnues": 0} for n in _RANG}
+    niveaux = {n: {"notes": 0, "mauvaises": 0, "bonnes": 0, "inconnues": 0, "avis_juste": 0, "avis_faux": 0}
+               for n in _RANG}
     for r in rows:
         b = niveaux[_NIVEAU[r["rang"]]]
         b.update(notes=r["n"], mauvaises=r["mauvaises"], bonnes=r["bonnes"],
                  inconnues=r["n"] - r["mauvaises"] - r["bonnes"])
+    # Avis des admins (étiquette humaine), par niveau de l'alerte notée.
+    for r in fetchall(conn, """
+            SELECT s.niveau, COUNT(*) FILTER (WHERE r.verdict = 'JUSTE') AS juste,
+                   COUNT(*) FILTER (WHERE r.verdict = 'FAUX') AS faux
+            FROM trust_retours r JOIN trust_scores s ON s.id = r.score_id
+            WHERE (%s::text IS NULL OR s.version_modele = %s)
+            GROUP BY s.niveau""", (version, version)):
+        if r["niveau"] in niveaux:
+            niveaux[r["niveau"]].update(avis_juste=r["juste"], avis_faux=r["faux"])
     alertes = [niveaux["orange"], niveaux["rouge"]]
     resolus_alertes = sum(b["mauvaises"] + b["bonnes"] for b in alertes)
     mauvaises_alertees = sum(b["mauvaises"] for b in alertes)
@@ -743,8 +813,8 @@ def alerter_risques_bouffage_imminent():
 
         for p in prochains:
             score_dict = calculer_score_risque_fugue(conn, p["membre_id"], p["tontine_id"])
-            journaliser_score(score_dict, p["membre_id"], p["tontine_id"], "prediction_0533",
-                              p["passage_id"], p["cycle"])
+            ref_tg = journaliser_score(score_dict, p["membre_id"], p["tontine_id"], "prediction_0533",
+                                       p["passage_id"], p["cycle"])
 
             if score_dict["niveau"] == "erreur":
                 # Échec du calcul — ne JAMAIS traiter comme "zéro risque" (fail-open).
@@ -787,6 +857,7 @@ def alerter_risques_bouffage_imminent():
                 "signaux":        score_dict["signaux"],
                 "faits":          score_dict.get("faits") or [],
                 "bilan":          _bilan(score_dict["niveau"]),
+                "ref":            ref_tg,
                 "recommandation": score_dict["recommandation"],
             })
 
@@ -824,7 +895,8 @@ def alerter_risques_bouffage_imminent():
                     f"   Score risque : *{a['score']}/100* ({a['niveau']})\n"
                     f"{texte_faits(a['faits'], a['signaux'], '      ')}\n"
                     f"   _{a['bilan']}_\n"
-                    f"   👉 *{a['recommandation']}*\n\n"
+                    f"   👉 *{a['recommandation']}*\n"
+                    f"{texte_reponse_admin(a['ref'])}\n"
                 )
             msg += (
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"

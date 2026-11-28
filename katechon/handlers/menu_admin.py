@@ -53,6 +53,7 @@ from katechon.finance.trust_graph import (
     commande_admin_cas_resolu,
     commande_admin_score_risque,
     enregistrer_issue,
+    enregistrer_retour,
     message_pause_refusee,
 )
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_kick_membre, wa_owner, wa_prive
@@ -248,6 +249,12 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"Envoyez *PAIEMENT_BADF <code>* au bot pour débloquer votre accès.\n\n"
                 f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
             )
+
+    # ── Avis de l'admin sur une alerte Trust Graph : "JUSTE <réf>" / "FAUX <réf> [raison]" ──
+    _mots = texte.strip().split(maxsplit=2)
+    if _mots and _mots[0].upper() in ("JUSTE", "FAUX"):
+        return enregistrer_retour(wa, _mots[0], _mots[1] if len(_mots) > 1 else "",
+                                  _mots[2] if len(_mots) > 2 else "")
 
     # ── Commande prédictive : "risque [nom]" → score de risque fugue ────
     if texte.lower().startswith("risque "):
