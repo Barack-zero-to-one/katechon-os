@@ -10,6 +10,7 @@ l'extraction, en ouvre un sans fermer celui qui existe. Aucune dépendance
 au bot.
 """
 import logging
+import os
 import threading
 import time as time_module
 from typing import Optional
@@ -28,6 +29,17 @@ _config: dict = {}
 _db_pool: Optional[pg_pool.ThreadedConnectionPool] = None
 _db_pool_lock = threading.Lock()   # protège init_pool() et la réinitialisation dans get_conn()
 
+DB_MINCONN, DB_MAXCONN = 10, 80
+# Pool plein : un appelant attend qu'une connexion soit rendue au lieu d'échouer.
+# Un pool plein n'est pas une panne : ni compté par le disjoncteur, ni reconstruit.
+DB_ATTENTE_CONN_S = float(os.getenv("DB_ATTENTE_CONN_S", "30"))
+_conn_rendue = threading.Condition()     # réveille les appelants en attente
+# Pool d'origine de chaque connexion prêtée : après une reconstruction, une connexion
+# encore tenue retourne à l'ancien pool (et y est fermée) au lieu d'être tuée en route.
+_origine: dict = {}
+_origine_lock = threading.Lock()
+_retires: set = set()                    # id() des pools retirés par reinitialiser_pool
+
 def configurer(host, port, dbname, user, password) -> None:
     """Paramètres de connexion, fournis une fois par le bot (seul lecteur des PG_*)."""
     _config.update(host=host, port=port, dbname=dbname, user=user, password=password)
@@ -37,8 +49,8 @@ def _creer_pool():
     if not _config:
         raise RuntimeError("db.configurer() n'a pas été appelé : paramètres PostgreSQL absents")
     pool = pg_pool.ThreadedConnectionPool(
-        minconn=10,
-        maxconn=80,
+        minconn=DB_MINCONN,
+        maxconn=DB_MAXCONN,
         host=_config["host"], port=_config["port"], dbname=_config["dbname"],
         user=_config["user"], password=_config["password"],
         connect_timeout=10,
@@ -79,18 +91,43 @@ def fermer_pool(attente_verrou: float = 5.0) -> None:
             _db_pool_lock.release()
 
 
+def _retirer(pool) -> None:
+    """Retire un ancien pool sans tuer les transactions en cours : ses connexions
+    libres sont fermées tout de suite ; celles encore tenues le seront quand
+    release_conn les rendra (putconn(close=True))."""
+    _retires.add(id(pool))
+    try:
+        with pool._lock:
+            libres = list(pool._pool)
+            pool._pool.clear()
+            pool.minconn = 0
+            vide = not pool._used
+        for c in libres:
+            try:
+                c.close()
+            except Exception:
+                pass
+        if vide:
+            pool.closeall()
+            _retires.discard(id(pool))
+    except Exception:
+        pass
+
+
 def reinitialiser_pool() -> None:
-    """Ferme le pool courant puis en ouvre un neuf, sous le verrou du pool.
+    """Remplace le pool courant par un neuf, sous le verrou du pool. L'ancien est
+    retiré (connexions libres fermées, connexions tenues fermées à leur retour),
+    jamais vidé par closeall() sous les pieds d'un thread en pleine transaction.
     Seul chemin de remplacement : get_conn et l'auto-réparation du bot."""
     global _db_pool
     with _db_pool_lock:
-        if _db_pool is not None:
-            try:
-                _db_pool.closeall()
-            except Exception:
-                pass
+        ancien = _db_pool
         _db_pool = None
         init_pool()
+    if ancien is not None:
+        _retirer(ancien)
+    with _conn_rendue:
+        _conn_rendue.notify_all()
 
 
 def pool_actif() -> bool:
@@ -130,10 +167,17 @@ def _db_record_success():
             _db_failures = max(0, _db_failures - 1)
 
 
-def get_conn(retries: int = 3):
+def _pool_sature(pool, e) -> bool:
+    """Le pool est-il simplement plein (toutes ses connexions prêtées) ?"""
+    return pool is not None and not pool.closed and "exhausted" in str(e)
+
+
+def get_conn(retries: int = 3, attente: Optional[float] = None):
     """
     Récupère une connexion depuis le pool.
-    Auto-reconnexion en cas de connexion morte ou pool saturé.
+    Pool plein : attend qu'une connexion soit rendue, jusqu'à `attente` secondes
+    (DB_ATTENTE_CONN_S par défaut), sans compter de panne ni reconstruire le pool.
+    Connexion morte ou base injoignable : `retries` essais, puis reconstruction.
     Toujours appeler release_conn() pour la rendre au pool.
     """
     global _db_pool
@@ -145,32 +189,51 @@ def get_conn(retries: int = 3):
         log.warning("⚠️ Circuit breaker DB ouvert — attente 60s")
         time_module.sleep(2)
 
+    attente = DB_ATTENTE_CONN_S if attente is None else attente
+    fin_attente = None
     last_err = None
-    for attempt in range(retries):
+    attempt = 0
+    while attempt < retries:
+        pool = _db_pool
         try:
-            conn = _db_pool.getconn()
+            conn = pool.getconn()
             # Connexion morte ? (keepalives gèrent la détection réseau)
             if getattr(conn, "closed", False):
                 try:
-                    _db_pool.putconn(conn, close=True)
+                    pool.putconn(conn, close=True)
                 except Exception:
                     pass
-                conn = _db_pool.getconn()
+                conn = pool.getconn()
                 # Fix 6 : vérifier aussi la connexion de remplacement
                 if getattr(conn, "closed", False):
                     raise pg_pool.PoolError("Connexion de remplacement également fermée")
             conn.autocommit = False
+            with _origine_lock:
+                _origine[id(conn)] = pool
             _db_record_success()
             return conn
-        except (psycopg2.OperationalError, psycopg2.InterfaceError, pg_pool.PoolError) as e:
+        except pg_pool.PoolError as e:
+            if _pool_sature(pool, e):
+                if fin_attente is None:
+                    fin_attente = time_module.monotonic() + attente
+                reste = fin_attente - time_module.monotonic()
+                if reste > 0:
+                    with _conn_rendue:
+                        _conn_rendue.wait(timeout=min(reste, 0.25))
+                    continue
+                log.warning(f"⚠️ Pool PostgreSQL plein depuis {attente:.0f}s — aucune connexion libre")
+                raise pg_pool.PoolError(f"pool saturé : aucune connexion libre en {attente:.0f}s")
             last_err = e
-            _db_record_failure()
-            log.warning(f"⚠️ DB connexion échec {attempt+1}/{retries} : {str(e)[:100]}")
-            if attempt < retries - 1:
-                time_module.sleep(2 ** attempt)  # 1s, 2s, 4s
-                # Réinitialiser le pool si trop d'échecs — protégé par lock
-                if _db_failures >= _DB_MAX_FAILURES // 2:
-                    reinitialiser_pool()
+        except (psycopg2.OperationalError, psycopg2.InterfaceError) as e:
+            last_err = e
+        _db_record_failure()
+        attempt += 1
+        log.warning(f"⚠️ DB connexion échec {attempt}/{retries} : {str(last_err)[:100]}")
+        if attempt < retries:
+            time_module.sleep(2 ** (attempt - 1))  # 1s, 2s, 4s
+            # Réinitialiser le pool si trop d'échecs — protégé par lock
+            if _db_failures >= _DB_MAX_FAILURES // 2:
+                reinitialiser_pool()
     raise last_err or RuntimeError("Impossible d'obtenir une connexion DB")
 
 
@@ -181,21 +244,38 @@ def q(conn, sql: str, params=None):
 
 
 def release_conn(conn):
-    """Rend la connexion au pool. Rollback auto si transaction non commitée."""
-    global _db_pool
-    if conn and _db_pool:
+    """Rend la connexion au pool qui l'a prêtée. Rollback auto si transaction non
+    commitée. Une connexion d'un pool retiré est fermée à son retour."""
+    if not conn:
+        return
+    with _origine_lock:
+        pool = _origine.pop(id(conn), None)
+    pool = pool or _db_pool
+    if not pool:
+        return
+    try:
         try:
             conn.rollback()
         except Exception:
             try:
-                _db_pool.putconn(conn, close=True)
-                return
+                pool.putconn(conn, close=True)
             except Exception:
-                return
+                pass
+            return
+        retire = id(pool) in _retires
         try:
-            _db_pool.putconn(conn)
+            pool.putconn(conn, close=retire)
         except Exception:
             pass
+        if retire and not pool._used:
+            try:
+                pool.closeall()           # pool retiré, dernière connexion rendue
+            except Exception:
+                pass
+            _retires.discard(id(pool))
+    finally:
+        with _conn_rendue:
+            _conn_rendue.notify()
 
 
 def fetchone(conn, sql: str, params=None) -> Optional[dict]:

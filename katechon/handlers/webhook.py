@@ -14,12 +14,16 @@ import logging
 import concurrent.futures
 import time as time_module
 
+import psycopg2
 import requests
+from psycopg2 import pool as pg_pool
 from katechon.security import screenshot_integrity as si
 from katechon.security import webhook_security as ws
 from katechon.core.audit import log_audit
 from katechon.core.db import fetchone, get_conn, q, release_conn
-from katechon.core.etat import _download_executor, _msg_executor, _sessions_config, rate_limit_ok
+from katechon.core.etat import (_download_executor, _msg_executor, _sessions_config, rate_limit_ok,
+                                rate_limit_motif)
+from katechon.messaging import inbox
 from flask import jsonify, request
 from katechon.handlers.groupe import (
     _bot_ajoute_groupe,
@@ -49,13 +53,17 @@ from katechon.core.socle import (
     incrementer_tentatives_fraude,
     normaliser_numero,
 )
-from katechon.messaging.whatsapp import OWNER_WA, wa_prive
+from katechon.messaging.whatsapp import OWNER_WA, wa_owner, wa_prive
 
 __all__ = ["webhook_whatsapp_verify", "_traiter_groupe_participants", "webhook_whatsapp_greenapi",
     "_greenapi_telecharger_media", "_traiter_message_greenapi",
-    "_traiter_screenshot_cotisation_bytes", "register_webhook"]
+    "_traiter_screenshot_cotisation_bytes", "register_webhook", "reprendre_recus_journalises"]
 
 log = logging.getLogger("BarackCorp")   # même logger que le bot : sortie inchangée
+
+# Erreurs passagères de la base : le reçu n'est pas perdu, il reste en attente dans
+# le journal et sera relancé (pool plein, connexion coupée, base injoignable).
+ERREURS_TRANSITOIRES = (psycopg2.OperationalError, psycopg2.InterfaceError, pg_pool.PoolError)
 
 
 def webhook_whatsapp_verify():
@@ -157,14 +165,37 @@ def webhook_whatsapp_greenapi():
             log.warning(f"Green API groupe sans sender : chatId={chat_id!r}")
         return jsonify({"status": "ok"}), 200
 
+    _type_msg = (payload.get("messageData") or {}).get("typeMessage", "")
+    est_recu = _type_msg in ("imageMessage", "documentMessage")
+
     # ── 4b) Vérification rate limit avant download ────────────────────────
-    if not rate_limit_ok(wa):
+    # Un reçu (image) refusé par le seul plafond GLOBAL est différé, jamais jeté :
+    # il est journalisé et traité dès que la charge baisse. La limite par numéro
+    # et le texte au-delà du plafond restent un rejet silencieux, comme avant.
+    motif = rate_limit_motif(wa)
+    if motif:
+        if est_recu and motif == "global":
+            try:
+                inbox.journaliser(payload, wa, group_id, etat="differe")
+            except OSError as e:
+                log.error(f"🔴 Journal des reçus inaccessible : {e}")
+                return jsonify({"status": "unavailable"}), 503
         return jsonify({"status": "ok"}), 200
+
+    # ── 4c) Reçu : écrit sur disque AVANT l'acquittement ──────────────────
+    # Un 200 n'est jamais renvoyé pour un reçu qui n'est pas persisté : en cas
+    # d'échec d'écriture, 503 et Green API réessaie.
+    eid = None
+    if est_recu:
+        try:
+            eid = inbox.journaliser(payload, wa, group_id)
+        except OSError as e:
+            log.error(f"🔴 Journal des reçus inaccessible : {e}")
+            return jsonify({"status": "unavailable"}), 503
 
     # ── 5) Précharger l'image immédiatement (avant que l'URL expire) ──────
     img_future = None
-    _type_msg = (payload.get("messageData") or {}).get("typeMessage", "")
-    if _type_msg in ("imageMessage", "documentMessage"):
+    if est_recu:
         _data_key  = "imageData" if _type_msg == "imageMessage" else "documentData"
         _url_media = ((payload.get("messageData") or {}).get(_data_key) or {}).get("downloadUrl", "")
         if _url_media:
@@ -179,13 +210,76 @@ def webhook_whatsapp_greenapi():
 
     # ── 6) Soumettre le traitement au thread pool ─────────────────────────
     try:
-        _msg_executor.submit(_traiter_message_greenapi, payload, wa, img_future, group_id)
+        if eid is not None:
+            if inbox.reserver(eid):
+                _msg_executor.submit(_traiter_recu, eid, payload, wa, img_future, group_id)
+        else:
+            _msg_executor.submit(_traiter_message_greenapi, payload, wa, img_future, group_id)
     except Exception as e:
+        # Reçu journalisé : reprendre_recus_journalises le relancera.
         log.error(f"Webhook Green API submit : {e}")
+        if eid is not None:
+            inbox.liberer(eid)
         if img_future is not None:
             img_future.cancel()
 
     return jsonify({"status": "ok"}), 200
+
+
+def _traiter_recu(eid: str, payload: dict, wa: str, img_future=None, group_id: str = "",
+                  reprise: bool = False):
+    """Traite un reçu journalisé. Issue définitive (enregistré ou refusé) : marqueur
+    fin. Toute erreur : l'entrée reste en attente et sera relancée, jamais avalée."""
+    try:
+        issue = _traiter_message_greenapi(payload, wa, img_future, group_id, eid=eid, reprise=reprise)
+    except Exception as e:
+        log.error(f"⚠️ Reçu {eid} de {wa} non traité, relancé plus tard : {e}")
+        inbox.echec(eid, e)
+        return
+    inbox.terminer(eid, issue or "traite")
+
+
+def reprendre_recus_journalises(au_demarrage: bool = False) -> int:
+    """Relance les reçus acquittés mais pas encore enregistrés : crash entre le 200 et
+    le traitement, erreur passagère de la base, ou reçu différé par le plafond global.
+    Lancé toutes les 30 s et au démarrage du bot. Après MAX_TENTATIVES échecs, le reçu
+    est abandonné sans silence : le owner est alerté et le membre invité à le renvoyer."""
+    relances = 0
+    for e in inbox.a_reprendre(au_demarrage=au_demarrage):
+        eid, wa = e["id"], e.get("wa") or ""
+        if e.get("tentatives", 0) >= inbox.MAX_TENTATIVES:
+            if not inbox.reserver(eid):
+                continue
+            alerte = (f"🛑 *REÇU NON ENREGISTRÉ*\n\n"
+                      f"Le reçu de {wa} (message {eid}) n'a pas pu être enregistré après "
+                      f"{e['tentatives']} tentatives. Le membre est invité à le renvoyer ; "
+                      f"vérifiez son paiement avant le bouffage.")
+            for envoyer in (lambda: wa_owner(alerte),
+                            lambda: wa_prive(wa, "⚠️ *Votre reçu n'a pas pu être enregistré* "
+                                                 "après plusieurs essais.\n\nMerci de le renvoyer "
+                                                 "dans ce groupe.\n\n_TontineBot Pro — BADF Ltd_")):
+                try:
+                    envoyer()
+                except Exception as err:
+                    log.error(f"alerte reçu abandonné {eid} : {err}")
+            log_audit("RECU_ABANDONNE", f"{eid} | {e['tentatives']} tentatives", wa)
+            inbox.terminer(eid, "abandon")
+            continue
+        if e.get("etat") == "differe" and rate_limit_motif(wa):
+            continue                      # le plafond tient encore : on attend
+        if not inbox.reserver(eid):
+            continue
+        try:
+            _msg_executor.submit(_traiter_recu, eid, e["payload"], wa, None, e.get("group_id") or "", True)
+            relances += 1
+        except Exception as err:
+            log.error(f"Reprise du reçu {eid} : {err}")
+            inbox.liberer(eid)
+    try:
+        inbox.compacter()
+    except OSError as err:
+        log.error(f"Compactage du journal des reçus : {err}")
+    return relances
 
 
 def _greenapi_telecharger_media(url_media: str) -> bytes:
@@ -241,8 +335,12 @@ def _greenapi_telecharger_media(url_media: str) -> bytes:
     return b""
 
 
-def _traiter_message_greenapi(payload: dict, wa: str, img_future=None, group_id: str = ""):
-    """Parse un événement Green API et route vers la logique métier."""
+def _traiter_message_greenapi(payload: dict, wa: str, img_future=None, group_id: str = "",
+                              eid: str = None, reprise: bool = False):
+    """Parse un événement Green API et route vers la logique métier.
+    Pour un reçu journalisé (`eid`), une erreur de traitement remonte au lieu d'être
+    avalée, l'image est gardée pour une éventuelle reprise, et `reprise` signale une
+    relance par reprendre_recus_journalises."""
     if not group_id and not est_owner(wa):
         if not get_membre_by_wa(wa) and not est_admin(wa) and wa not in _sessions_config:
             return
@@ -280,7 +378,11 @@ def _traiter_message_greenapi(payload: dict, wa: str, img_future=None, group_id:
         media_data = message_data.get(data_key) or {}
         url_media  = media_data.get("downloadUrl", "")
         caption    = media_data.get("caption", "")
-        if img_future is not None:
+        if reprise and eid:
+            img_bytes = inbox.lire_media(eid)          # gardée au premier passage
+        if img_bytes:
+            pass
+        elif img_future is not None:
             try:
                 img_bytes = img_future.result(timeout=25)
             except Exception as e:
@@ -288,6 +390,8 @@ def _traiter_message_greenapi(payload: dict, wa: str, img_future=None, group_id:
                 img_bytes = b""
         elif url_media:
             img_bytes = _greenapi_telecharger_media(url_media)
+        if img_bytes and eid:
+            inbox.sauver_media(eid, img_bytes)
         if not img_bytes and caption:
             texte = caption
             est_image = False
@@ -305,9 +409,14 @@ def _traiter_message_greenapi(payload: dict, wa: str, img_future=None, group_id:
             # sa propre branche de lookup d'adhésion — la garde `if group_id:` ici
             # jetait silencieusement tout screenshot envoyé en DM, sans aucun
             # feedback au membre.
+            if eid:
+                return _traiter_screenshot_cotisation_bytes(wa, img_bytes, caption, group_id or "",
+                                                            reprise=reprise)
             _traiter_screenshot_cotisation_bytes(wa, img_bytes, caption, group_id or "")
         except Exception as e:
             log.error(f"Erreur image Green API : {e}")
+            if eid:
+                raise                        # reçu journalisé : relancé, jamais perdu
         return
 
     if group_id:
@@ -341,10 +450,14 @@ def _traiter_message_greenapi(payload: dict, wa: str, img_future=None, group_id:
 
 
 def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
-                                          caption: str, group_id: str = ""):
+                                          caption: str, group_id: str = "", reprise: bool = False):
     """
     Reçoit les bytes de l'image téléchargés depuis Green API.
     Hash SHA-256 anti-recyclage + enregistrement cotisation.
+    `reprise` : relance d'un reçu journalisé. Si ce membre a déjà une cotisation pour
+    cette même image, le premier passage l'a enregistrée avant de s'interrompre :
+    rien n'est refait, et ce n'est jamais compté comme un recyclage.
+    Une erreur passagère de la base remonte (le reçu journalisé sera relancé).
     """
     conn   = get_conn()
     try:
@@ -364,6 +477,11 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
 
         # Anti-recyclage SHA-256 — avant le lookup adhesion (sécurité couche 1)
         img_hash = hash_screenshot(image_bytes)
+        if reprise and fetchone(conn, """SELECT 1 AS x FROM cotisations_manuelles
+                                         WHERE membre_id=%s AND screenshot_hash=%s""",
+                                (membre["id"], img_hash)):
+            log.info(f"Reçu repris déjà enregistré : membre {membre['id']}")
+            return "deja_enregistre"
         if screenshot_deja_utilise(conn, img_hash):
             log_audit("SCREENSHOT_RECYCLE",
                       f"Membre:{membre['id']} Hash:{img_hash[:16]}", wa)
@@ -588,6 +706,8 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                 dhash_hex       = dh_hex,
                 ref_norm        = ref_norm,
             )
+        except ERREURS_TRANSITOIRES:
+            raise                            # base indisponible : reçu relancé, pas refusé
         except Exception as e:
             log.error(f"❌ enregistrer_cotisation_manuelle échec pour {wa}: {e}")
             wa_prive(wa,
