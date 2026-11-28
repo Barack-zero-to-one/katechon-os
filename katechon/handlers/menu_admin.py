@@ -21,6 +21,7 @@ from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn, verr
 from katechon.core.etat import _sessions_admin, session_valide
 from katechon.messaging.messages import MENU_ADMIN_TXT, MENU_CAS_DIFFICILES, msg_dissuasion, parser_liste_passage
 from katechon.finance.paiement import (
+    _deplacer_dans_liste,
     _get_retardataires,
     _solder_versement,
     _verifier_fin_cycle,
@@ -693,30 +694,23 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         ancien      = d["modif_ordre_actuel"]
         pass_id     = d["modif_pass_id"]
         conn        = get_conn()
-        verrou_ordre_tontine(conn, tid)   # FORTERESSE : sérialise l'ordre de cette tontine
-        t           = fetchone(conn, "SELECT cycle_actuel FROM tontines WHERE id=%s", (tid,))
-        # Sortir le membre vers une sentinelle (-1) AVANT le décalage : sinon le shift
-        # collisionne sur UNIQUE(tontine,cycle,ordre) tant que le membre occupe `ancien`.
-        q(conn, "UPDATE liste_passage SET ordre=-1 WHERE id=%s", (pass_id,))
-        # Décaler les autres membres (slot `ancien` désormais libre)
-        if nouv_ordre < ancien:
-            q(conn, """UPDATE liste_passage SET ordre=ordre+1
-                       WHERE tontine_id=%s AND cycle=%s
-                         AND ordre >= %s AND ordre < %s AND statut='En_attente'""",
-              (tid, t["cycle_actuel"], nouv_ordre, ancien))
-        else:
-            q(conn, """UPDATE liste_passage SET ordre=ordre-1
-                       WHERE tontine_id=%s AND cycle=%s
-                         AND ordre > %s AND ordre <= %s AND statut='En_attente'""",
-              (tid, t["cycle_actuel"], ancien, nouv_ordre))
-        q(conn, "UPDATE liste_passage SET ordre=%s WHERE id=%s", (nouv_ordre, pass_id))
-        conn.commit()
-        release_conn(conn)
-        log_audit("MODIF_ORDRE", f"{d['modif_mbr_nom']} : {ancien}→{nouv_ordre}", wa)
+        try:
+            verrou_ordre_tontine(conn, tid)   # FORTERESSE : sérialise l'ordre de cette tontine
+            # Chaque place garde sa date : le membre prend la date de sa nouvelle place,
+            # ceux qu'il croise glissent d'une place avec la date qui va avec.
+            r = _deplacer_dans_liste(conn, pass_id, nouv_ordre)
+            conn.commit()
+        finally:
+            release_conn(conn)
         sess["etape"] = "menu"
+        if not r["ok"]:
+            return "❌ Ce tour ne peut pas être déplacé (déjà servi, ou aucun tour à échanger)."
+        log_audit("MODIF_ORDRE", f"{d['modif_mbr_nom']} : {ancien}→{r['position_apres']}", wa)
         return (
             f"✅ Ordre modifié : *{d['modif_mbr_nom']}* "
-            f"déplacé de n°{ancien} → n°{nouv_ordre}."
+            f"déplacé de n°{ancien} → n°{r['position_apres']} "
+            f"(bouffage le *{r['date_apres']:%d/%m}*).\n"
+            f"{len(r['deplaces']) - 1} autre(s) tour(s) décalé(s) d'une place, avec la date de leur nouvelle place."
         )
 
     # ── Option 5 : Suspendre / Réactiver ──────────────────────────────────
