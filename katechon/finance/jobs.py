@@ -40,7 +40,8 @@ from katechon.core.socle import (
     get_tontines_admin,
 )
 from katechon.finance.paiement import _get_retardataires, declencher_bouffage_manuel
-from katechon.finance.trust_graph import _update_score_confiance, calculer_score_risque_fugue
+from katechon.finance.trust_graph import (_update_score_confiance, calculer_score_risque_fugue,
+                                          enregistrer_issue, journaliser_score, texte_bilan, texte_faits)
 from katechon.messaging.messages import MSG_DISSUASION
 from katechon.messaging.whatsapp import (
     _wa_send_groupe,
@@ -177,6 +178,8 @@ def traiter_bouffages_suspects_expires():
             q(conn, """UPDATE liste_passage
                        SET statut='Intercepte', bloque_suspect=0
                        WHERE id=%s""", (p["id"],))
+            enregistrer_issue(conn, membre_id, tontine_id, "interception", "suspects_expires",
+                              p["id"], p.get("cycle"))
 
             # Suspendre le membre, en traçant la tontine qui suspend (réactivation isolée)
             # (un membre banni le reste : jamais rétrogradé en suspendu levable)
@@ -395,6 +398,8 @@ def notifier_prochain_bouffage():
 
         # ── Trust Graph — alerte admin au moment du bouffage ─────────────────
         score_trust = calculer_score_risque_fugue(conn, passage["mbr_id"], t["id"])
+        journaliser_score(score_trust, passage["mbr_id"], t["id"], "bouffage",
+                          passage.get("id"), passage.get("cycle"))
         if score_trust["niveau"] == "erreur":
             # Échec du calcul — ne JAMAIS traiter comme "zéro risque" (fail-open).
             # Le bouffage se poursuit (pas de blocage automatique sur une erreur
@@ -411,13 +416,13 @@ def notifier_prochain_bouffage():
                       f"{passage['nom_complet']} | {t['nom']}", passage.get("whatsapp", ""))
         elif score_trust["niveau"] in ("orange", "rouge"):
             emoji_tg = "🔴" if score_trust["niveau"] == "rouge" else "🟠"
-            signaux_txt = "\n".join(f"  • {s}" for s in score_trust["signaux"])
             wa_admins_tontine(t["id"],
                 f"{emoji_tg} *ALERTE TRUST GRAPH — BOUFFAGE IMMINENT — {t['nom']}*\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                 f"Bénéficiaire : *{passage['nom_complet']}*\n"
                 f"Score fugue  : *{score_trust['score']}/100* {emoji_tg}\n\n"
-                f"Signaux :\n{signaux_txt}\n\n"
+                f"{texte_faits(score_trust.get('faits'), score_trust['signaux'], '  ')}\n"
+                f"_{texte_bilan(conn, score_trust['niveau'])}_\n\n"
                 f"👉 *{score_trust['recommandation']}*\n\n"
                 f"Le bouffage se déclenche normalement. C'est vous qui décidez.\n\n"
                 f"_TontineBot Pro — BADF Ltd_"
@@ -833,7 +838,7 @@ def detecter_fugitifs():
                 # deux détections (faux négatif dans l'une, faux positif dans
                 # l'autre). Seul liste_passage.date_paiement de CETTE tontine fait foi.
                 dernier_bouffage_tontine = fetchone(conn, """
-                    SELECT date_paiement FROM liste_passage
+                    SELECT id, cycle, date_paiement FROM liste_passage
                     WHERE membre_id=%s AND tontine_id=%s AND statut='Paye'
                     ORDER BY date_paiement DESC LIMIT 1
                 """, (m["id"], t["id"]))
@@ -872,6 +877,10 @@ def detecter_fugitifs():
                       (m["id"], t["id"], jours, montant_du))
                     q(conn, "UPDATE alertes_fugue SET traite=1 WHERE membre_id=%s AND tontine_id=%s AND type_alerte IN ('Avertissement_1','Avertissement_2')",
                       (m["id"], t["id"]))
+                    # Issue réelle du tour : fugue après le bouffage (mesure du Trust Graph)
+                    enregistrer_issue(conn, m["id"], t["id"], "fugue", "detecter_fugitifs",
+                                      dernier_bouffage_tontine["id"], dernier_bouffage_tontine["cycle"],
+                                      {"jours_sans_cotiser": jours, "montant_du": montant_du})
                     conn.commit()
                     wa_prive(m["whatsapp"],
                         f"🔴 *COMPTE BLOQUÉ — BADF Ltd*\n"

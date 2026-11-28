@@ -52,6 +52,7 @@ from katechon.finance.trust_graph import (
     commande_admin_cas_difficile,
     commande_admin_cas_resolu,
     commande_admin_score_risque,
+    enregistrer_issue,
     message_pause_refusee,
 )
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_kick_membre, wa_owner, wa_prive
@@ -1165,6 +1166,9 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
           (d["cas_mbr_id"], tid, raison))
         q(conn, "INSERT INTO cas_difficiles (membre_id, tontine_id, type_cas, details, admin_id) VALUES (%s,%s,'Exclusion',%s,%s)",
           (d["cas_mbr_id"], tid, raison, wa))
+        _cyc = fetchone(conn, "SELECT cycle_actuel FROM tontines WHERE id=%s", (tid,))
+        enregistrer_issue(conn, d["cas_mbr_id"], tid, "exclusion", "exclusion_admin", None,
+                          (_cyc or {}).get("cycle_actuel"), {"raison": raison})
         conn.commit()
         release_conn(conn)
         log_audit("EXCLUSION", f"{d['cas_mbr_nom']} — {raison}", d["cas_wa"])

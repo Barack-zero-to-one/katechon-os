@@ -20,7 +20,7 @@ from katechon.security import webhook_security as ws
 from katechon.core.audit import log_audit
 from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn, verrou_ordre_tontine
 from katechon.messaging.messages import msg_dissuasion
-from katechon.finance.trust_graph import _update_score_confiance
+from katechon.finance.trust_graph import _update_score_confiance, enregistrer_issue
 from katechon.messaging.whatsapp import OWNER_WA, wa_admin, wa_owner, wa_prive
 
 __all__ = ["FRAIS_FMP", "HEURE_LIMITE_DEF", "IRA_CLIFF_PCT", "IRA_DAILY_PCT", "IRA_HOURLY_PCT",
@@ -355,6 +355,13 @@ def incrementer_tentatives_fraude(membre_id: int, raison: str):
             q(conn, """INSERT INTO sanctions (membre_id, type_sanction, notes)
                        VALUES (%s,'Blocage_permanent',%s)""",
               (membre_id, f"Auto-bannissement après {row['tentatives_fraude']} tentatives"))
+            # Issue réelle (Trust Graph) : une par tontine où il était engagé, cycle en cours.
+            for a in fetchall(conn, """SELECT a.tontine_id, t.cycle_actuel FROM adhesions a
+                                       JOIN tontines t ON t.id = a.tontine_id
+                                       WHERE a.membre_id=%s AND a.statut IN ('Actif','Suspendu','Pause')""",
+                              (membre_id,)):
+                enregistrer_issue(conn, membre_id, a["tontine_id"], "banni_fraude", "auto_ban",
+                                  None, a["cycle_actuel"], {"tentatives": row["tentatives_fraude"]})
             conn.commit()
             log_audit("BANNISSEMENT_AUTO", f"{row['nom_complet']} banni", row["whatsapp"])
             wa_admin(
