@@ -19,6 +19,7 @@ from katechon.core.audit import log_audit
 from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn
 from katechon.core.health import healed
 from katechon.core.socle import (
+    _est_jour_collecte,
     BACKUP_DIR,
     BACKUP_ROTATION,
     DELAI_ALERTE_FUGUE,
@@ -232,50 +233,66 @@ def _verifier_historique_avant_bouffage(conn, membre_id: int,
     Vérifie si un membre a un comportement suspect avant son bouffage.
     Retourne une chaîne décrivant le problème, ou "" si tout est normal.
 
+    Le membre n'est jugé que sur la période où il pouvait payer : depuis la plus
+    récente de J-30, son adhésion et le début du cycle courant.
+
     Schémas détectés :
-    1. Taux de cotisation < 50% sur les 30 derniers jours
+    1. Taux de cotisation < 50% des périodes dues sur cette période (à partir de 3)
     2. Subite accélération — 0 cotisation les 20 premiers jours,
-       cotise les 10 derniers jours seulement
+       cotise les 10 derniers jours seulement (si ces 20 jours étaient observables)
     3. Dettes IRA importantes non soldées
     """
-    tontine = fetchone(conn,
-        "SELECT type_tontine, montant_place, cycle_actuel FROM tontines WHERE id=%s",
-        (tontine_id,))
+    # SELECT * : date_debut_cycle est lue si la colonne existe (sinon repli plus bas).
+    tontine = fetchone(conn, "SELECT * FROM tontines WHERE id=%s", (tontine_id,))
     if not tontine:
         return ""
 
-    # Périodes attendues selon type tontine
-    if tontine["type_tontine"] == "Journaliere":
-        periodes_30j = 30
-    elif tontine["type_tontine"] == "Hebdomadaire":
-        periodes_30j = 4
-    else:
-        periodes_30j = 1
+    # ── Période observable : le membre n'est jugé que sur les jours où il pouvait payer ──
+    # La plus récente de : J-30, son adhésion, le début du cycle courant.
+    aujourd_hui = datetime.now().date()
+    debut = aujourd_hui - timedelta(days=30)
+    adh = fetchone(conn, """SELECT nombre_places, date_adhesion FROM adhesions
+                            WHERE membre_id=%s AND tontine_id=%s""", (membre_id, tontine_id))
+    if adh and adh.get("date_adhesion"):
+        debut = max(debut, adh["date_adhesion"].date())
+    debut_cycle = tontine.get("date_debut_cycle")
+    if debut_cycle is None:
+        r = fetchone(conn, "SELECT MIN(date_bouffage) d FROM liste_passage WHERE tontine_id=%s AND cycle=%s",
+                     (tontine_id, tontine["cycle_actuel"]))
+        debut_cycle = (r or {}).get("d")
+    if debut_cycle is None and tontine.get("date_creation"):
+        debut_cycle = tontine["date_creation"].date()
+    if debut_cycle is not None:
+        debut = max(debut, debut_cycle)
 
-    # Cotisations des 30 derniers jours
-    cotis_30j = fetchone(conn, """
-        SELECT COUNT(*) n FROM transactions
-        WHERE membre_id=%s AND tontine_id=%s
-          AND type_transaction='Cotisation' AND statut='Confirmee'
-          AND date_heure >= NOW() - INTERVAL '30 days'
-    """, (membre_id, tontine_id))["n"]
+    def _dues(depuis, jusqu_a):
+        """Jours de collecte dans [depuis, jusqu_a)."""
+        n, j = 0, depuis
+        while j < jusqu_a:
+            n += 1 if _est_jour_collecte(tontine, j) else 0
+            j += timedelta(days=1)
+        return n
 
-    # Cotisations des 10 derniers jours
-    cotis_10j = fetchone(conn, """
-        SELECT COUNT(*) n FROM transactions
-        WHERE membre_id=%s AND tontine_id=%s
-          AND type_transaction='Cotisation' AND statut='Confirmee'
-          AND date_heure >= NOW() - INTERVAL '10 days'
-    """, (membre_id, tontine_id))["n"]
+    def _paye(depuis, jusqu_a=None):
+        """Périodes payées (montant / mise x places) dans [depuis, jusqu_a)."""
+        sql = """SELECT COALESCE(SUM(montant_brut),0) s FROM transactions
+                 WHERE membre_id=%s AND tontine_id=%s AND type_transaction='Cotisation' AND statut='Confirmee'
+                   AND date_heure::date >= %s"""
+        params = [membre_id, tontine_id, depuis]
+        if jusqu_a is not None:
+            sql += " AND date_heure::date < %s"
+            params.append(jusqu_a)
+        s = fetchone(conn, sql, tuple(params))["s"]
+        mise = (tontine["montant_place"] or 0) * (((adh or {}).get("nombre_places")) or 1)
+        return int(s) / mise if mise else 0.0
 
-    # Cotisations des 20 premiers des 30 derniers jours
-    cotis_j20_j10 = fetchone(conn, """
-        SELECT COUNT(*) n FROM transactions
-        WHERE membre_id=%s AND tontine_id=%s
-          AND type_transaction='Cotisation' AND statut='Confirmee'
-          AND date_heure >= NOW() - INTERVAL '30 days'
-          AND date_heure < NOW() - INTERVAL '10 days'
-    """, (membre_id, tontine_id))["n"]
+    periodes_dues = _dues(debut, aujourd_hui)
+    periodes_payees = _paye(debut)
+    # Fenêtres du schéma 2 : les 20 premiers jours (J-30 à J-10) et les 10 derniers.
+    j10 = aujourd_hui - timedelta(days=10)
+    dues_j20_j10 = _dues(debut, j10) if debut < j10 else 0
+    cotis_j20_j10 = _paye(debut, j10) if debut < j10 else 0.0
+    cotis_10j = _paye(max(debut, j10))
 
     # Dettes IRA en cours
     dettes_ira = fetchone(conn, """
@@ -293,21 +310,24 @@ def _verifier_historique_avant_bouffage(conn, membre_id: int,
     alertes = []
 
     # ── Schéma 1 : Taux global trop faible ───────────────────────────────
-    if periodes_30j > 1:
-        taux = cotis_30j / periodes_30j * 100
+    # Jugé à partir de 3 périodes dues : en dessous, l'historique est trop court
+    # (cycle qui démarre, nouveau membre, mensuelle).
+    if periodes_dues >= 3:
+        taux = periodes_payees / periodes_dues * 100
         if taux < 50:
             alertes.append(
-                f"Taux de cotisation faible : {cotis_30j}/{periodes_30j} "
-                f"périodes payées ({taux:.0f}%) sur 30 jours"
+                f"Taux de cotisation faible : {periodes_payees:.0f}/{periodes_dues} "
+                f"périodes payées ({taux:.0f}%) depuis le {debut:%d/%m}"
             )
 
     # ── Schéma 2 : Accélération suspecte ─────────────────────────────────
-    # Cotise peu avant, beaucoup juste avant le bouffage
-    if tontine["type_tontine"] == "Journaliere":
+    # Cotise peu avant, beaucoup juste avant le bouffage. N'a de sens que si les
+    # 20 premiers jours étaient observables : au moins 10 jours dus sur J-30 à J-10.
+    if tontine["type_tontine"] == "Journaliere" and dues_j20_j10 >= 10:
         if cotis_10j >= 8 and cotis_j20_j10 <= 3 and cotis_total <= 15:
             alertes.append(
-                f"Accélération suspecte : {cotis_j20_j10} cotisations "
-                f"les 20 premiers jours vs {cotis_10j} les 10 derniers jours"
+                f"Accélération suspecte : {cotis_j20_j10:.0f} cotisations "
+                f"les 20 premiers jours vs {cotis_10j:.0f} les 10 derniers jours"
             )
 
     # ── Schéma 3 : Dettes IRA non soldées importantes ─────────────────────
