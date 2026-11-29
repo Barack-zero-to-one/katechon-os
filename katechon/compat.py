@@ -70,7 +70,8 @@ from katechon.core.socle import (   # katechon/core/socle.py
 from katechon.core.etat import (   # sessions, limiteur, exécuteurs : katechon/core/etat.py
     WAITRESS_THREADS, RATE_LIMIT_MAX, RATE_LIMIT_FENETRE, RATE_LIMIT_GLOBAL_MAX, _sessions_membre,
     _sessions_admin, _sessions_kyc, _sessions_config, _rate_limiter, _sessions_lock, _msg_executor,
-    _download_executor, _groupes_intro_envoyes, session_valide, rate_limit_ok, _sessions_path,
+    _download_executor, _groupes_intro_envoyes, session_valide, rate_limit_ok, rate_limit_motif,
+    MSG_WORKERS, _sessions_path,
     _sessions_bak_lock, _sessions_owner, _purger_sessions_expirees, _sauvegarder_sessions,
     _restaurer_sessions,
 )
@@ -151,7 +152,7 @@ from katechon.core.schema import init_db   # Schéma PostgreSQL : tables, migrat
 from katechon.finance.paiement import (   # katechon/finance/paiement.py
     hash_screenshot, screenshot_deja_utilise, enregistrer_screenshot, reference_deja_utilisee,
     enregistrer_reference, screenshot_near_duplicate, MontantAberrantError,
-    enregistrer_cotisation_manuelle, _incrementer_slip_cycle, _reclasser_en_dernier,
+    enregistrer_cotisation_manuelle, _incrementer_slip_cycle, _reclasser_en_dernier, _deplacer_dans_liste,
     confirmer_cotisation, rejeter_cotisation, declencher_bouffage_manuel,
     traiter_reponse_numero_bouffage, _solder_versement, confirmer_bouffage_vire,
     _rapport_ponctualite_cycle, _verifier_fin_cycle, demarrer_nouveau_cycle, cloturer_tontine,
@@ -216,7 +217,7 @@ from katechon.handlers.groupe import (   # katechon/handlers/groupe.py
 from katechon.handlers.webhook import (   # katechon/handlers/webhook.py
     webhook_whatsapp_verify, _traiter_groupe_participants, webhook_whatsapp_greenapi,
     _greenapi_telecharger_media, _traiter_message_greenapi, _traiter_screenshot_cotisation_bytes,
-    register_webhook,
+    register_webhook, reprendre_recus_journalises,
 )
 from katechon.routes import enregistrer_routes   # webhook + dashboard : katechon/routes.py
 enregistrer_routes(app)
@@ -244,6 +245,8 @@ from katechon.finance.trust_graph import (
     calculer_score_risque_fugue, alerter_risques_bouffage_imminent,
     commande_admin_score_risque, commande_admin_cas_difficile,
     commande_admin_cas_resolu, lever_pauses_echues, message_pause_refusee,
+    VERSION_MODELE, journaliser_score, enregistrer_issue, bilan_trust_graph, texte_faits,
+    decision_admin, texte_reponse_admin, argent_en_jeu, texte_argent, probabilite_mesuree, calibrage_par_tranche,
 )
 
 
