@@ -19,7 +19,7 @@ import psycopg2.extras
 import requests
 from apscheduler.schedulers import SchedulerNotRunningError
 from apscheduler.schedulers.background import BackgroundScheduler
-from katechon.core.app import _DASH_TOKEN, _HEALTH_TOKEN, app
+from katechon.core.app import _DASH_TOKEN, _HEALTH_TOKEN, MAX_CORPS_REQUETE, app
 from katechon.core.db import fermer_pool, reinitialiser_pool
 from katechon.core.etat import (
     WAITRESS_THREADS,
@@ -295,7 +295,7 @@ def demarrer(servir: bool = True, hote: str = "127.0.0.1", port: Optional[int] =
     from waitress import serve
     log.info(f"🚀 Waitress WSGI — {WAITRESS_THREADS} threads — port {port}")
     serve(app, host=hote, port=port, threads=WAITRESS_THREADS,
-          channel_timeout=120, cleanup_interval=30)
+          channel_timeout=120, cleanup_interval=30, max_request_body_size=MAX_CORPS_REQUETE)
     return scheduler
 
 
