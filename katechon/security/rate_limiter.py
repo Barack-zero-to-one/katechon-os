@@ -69,6 +69,19 @@ class RateLimiter:
             g.append(now)
             return True
 
+    def limite_globale_atteinte(self) -> bool:
+        """Le plafond global est-il atteint en ce moment ? (ne comptabilise rien)"""
+        cutoff = self._clock() - self.window
+        with self._lock:
+            return sum(1 for t in self._global if t > cutoff) >= self.max_global
+
+    def limite_cle_atteinte(self, key) -> bool:
+        """Ce numéro a-t-il atteint sa propre limite ? (ne comptabilise rien)"""
+        cutoff = self._clock() - self.window
+        with self._lock:
+            b = self._buckets.get(key)
+            return b is not None and sum(1 for t in b if t > cutoff) >= self.max_per_key
+
     def _evincer_locked(self, cutoff: float) -> None:
         # Purge d'abord tout bucket devenu vide/expiré ; en dernier recours, vire
         # le bucket dont l'activité la plus récente est la plus ancienne.

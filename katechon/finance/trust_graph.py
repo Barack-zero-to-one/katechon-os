@@ -9,7 +9,7 @@ versement notifier_prochain_bouffage reste dans le bot et appelle
 calculer_score_risque_fugue.
 """
 import logging
-from datetime import datetime
+from datetime import datetime, time, timedelta, timezone
 
 from katechon.core.audit import log_audit
 from katechon.core.db import get_conn, q, release_conn, fetchone, fetchall
@@ -21,6 +21,8 @@ __all__ = [
     "calculer_score_risque_fugue", "alerter_risques_bouffage_imminent",
     "commande_admin_score_risque", "commande_admin_cas_difficile",
     "commande_admin_cas_resolu", "lever_pauses_echues", "message_pause_refusee",
+    "VERSION_MODELE", "journaliser_score", "enregistrer_issue", "bilan_trust_graph", "texte_bilan",
+    "texte_faits",
 ]
 
 log = logging.getLogger("BarackCorp")   # même logger que le bot : sortie inchangée
@@ -31,16 +33,23 @@ log = logging.getLogger("BarackCorp")   # même logger que le bot : sortie incha
 #
 # Le modèle combine 10 features comportementales (poids bruts, somme 145,
 # normalisée sur 100 par _agreger_score_risque_fugue) :
-#   1. Régularité historique (variance des intervalles entre cotisations)  25
-#   2. Tendance récente (cotisations 0–30 j contre 30–60 j)                20
+#   1. Régularité historique (variance des intervalles entre soumissions)  25
+#   2. Tendance récente (0–30 j contre 30–60 j, et jours de collecte
+#      manqués sur les 7 derniers jours : le plus fort des deux)           20
 #   3. Score de confiance inversé                                          15
-#   4. Dettes en cours (dette IRA / capacité mensuelle)                    15
+#   4. Dettes en cours (dette IRA due / capacité mensuelle réelle)         15
 #   5. Profondeur d'engagement (ancienneté, nombre de tontines)            10
-#   6. Vélocité de paiement (délai après heure_ouverture)                  10
+#   6. Vélocité de paiement (heure de soumission après heure_ouverture)    10
 #   7. Signaux faibles (suspensions, tentatives de fraude)                  5
 #   8. Comportement post-bouffage                                          20
 #   9. Chute du score de confiance (> 25 pts en 30 j)                      10
 #  10. Position dans le cycle                                              15
+#
+# Les heures de paiement sont celles où le MEMBRE a soumis sa preuve
+# (cotisations_manuelles.date_soumission), jamais celle où l'admin l'a
+# confirmée. Règle plancher « glissement avant bouffage » : un membre dont le
+# bouffage tombe dans les 7 jours et qui a payé moins de la moitié de ses jours
+# de collecte des 7 derniers jours est au moins orange (alerte, jamais blocage).
 #
 # Pondération calibrée sur l'intuition cofondateur — sera affinée par ML
 # après 6 mois de données réelles.
@@ -70,6 +79,273 @@ def _update_score_confiance(conn, membre_id: int, raison: str,
 
 
 POIDS_MAX_TRUST_GRAPH = 145  # somme des poids max des 10 features (25+20+15+15+10+10+5+20+10+15)
+
+_WAT = timezone(timedelta(hours=1))           # fuseau de collecte (Africa/Douala, sans heure d'été)
+_PERIODES_PAR_MOIS = {"Journaliere": 30, "Hebdomadaire": 52 / 12, "Mensuelle": 1}
+FENETRE_JOURS_MANQUES = 7      # jours de collecte récents examinés (feature 2 et plancher)
+RECUL_AVANCE_JOURS = 60        # période avant la fenêtre où une avance payée est reportée
+SCORE_PLANCHER_GLISSEMENT = 56  # premier score orange
+
+# ── Journal des scores et des issues réelles (mesure du modèle, façon Radar) ──
+# Chaque score calculé avant un bouffage est gardé avec ses critères et ses faits ;
+# l'issue réelle du tour est enregistrée quand elle devient connue. Le bilan relie
+# les deux : précision et rappel mesurés, par niveau et par version du modèle.
+VERSION_MODELE = "tg-2026.11-v2"      # à incrémenter à chaque changement de poids ou de règle
+ISSUES_MAUVAISES = ("fugue", "caution_saisie", "interception", "banni_fraude", "exclusion")
+BILAN_SEUIL_RESOLUS = 20              # issues connues avant d'afficher un bilan chiffré
+_RANG = {"vert": 1, "jaune": 2, "orange": 3, "rouge": 4}
+_NIVEAU = {v: k for k, v in _RANG.items()}
+
+
+def journaliser_score(res: dict, membre_id: int, tontine_id: int, contexte: str,
+                      passage_id=None, cycle=None) -> None:
+    """Garde le score, ses critères et ses faits datés dans trust_scores. Connexion
+    propre et courte : n'interfère jamais avec la transaction de l'appelant, ne lève
+    jamais, ne fait jamais échouer un job."""
+    if not res or res.get("niveau") not in _RANG:
+        return
+    import json
+    conn = None
+    try:
+        conn = get_conn()
+        q(conn, """INSERT INTO trust_scores (membre_id, tontine_id, passage_id, cycle, contexte, score, niveau,
+                                             features, faits, version_modele)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s)""",
+          (membre_id, tontine_id, passage_id, cycle, contexte, res.get("score"), res["niveau"],
+           json.dumps(res.get("features") or {}, ensure_ascii=False, default=str),
+           json.dumps(res.get("faits") or [], ensure_ascii=False, default=str), VERSION_MODELE))
+        conn.commit()
+    except Exception as e:
+        log.warning(f"⚠️ journal Trust Graph non écrit m={membre_id} t={tontine_id} : {e}")
+    finally:
+        if conn is not None:
+            release_conn(conn)
+
+
+def enregistrer_issue(conn, membre_id: int, tontine_id, issue: str, source: str,
+                      passage_id=None, cycle=None, details=None) -> None:
+    """Issue réelle d'un tour, dans la transaction de l'appelant (atomique avec
+    l'événement qui la révèle). SAVEPOINT : un échec n'annule jamais l'événement ;
+    un doublon (même membre, tontine, cycle, issue) est ignoré."""
+    import json
+    try:
+        q(conn, "SAVEPOINT tg_issue")
+        q(conn, """INSERT INTO trust_issues (membre_id, tontine_id, passage_id, cycle, issue, source, details)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb) ON CONFLICT DO NOTHING""",
+          (membre_id, tontine_id, passage_id, cycle, issue, source,
+           json.dumps(details or {}, ensure_ascii=False, default=str)))
+        q(conn, "RELEASE SAVEPOINT tg_issue")
+    except Exception as e:
+        log.warning(f"⚠️ issue Trust Graph non écrite m={membre_id} {issue} : {e}")
+        try:
+            q(conn, "ROLLBACK TO SAVEPOINT tg_issue")
+        except Exception:
+            pass
+
+
+def bilan_trust_graph(conn, version=None) -> dict:
+    """Pour chaque (membre, tontine, cycle) noté avant son bouffage : le niveau le plus
+    haut atteint, relié à l'issue connue. Renvoie, par niveau, le nombre de tours notés,
+    de mauvaises et de bonnes issues et d'issues encore inconnues, plus la précision
+    (part des orange et rouge résolus qui finissent mal) et le rappel (part des
+    mauvaises issues qui avaient été alertées orange ou rouge)."""
+    rows = fetchall(conn, """
+        WITH s AS (
+            SELECT membre_id, tontine_id, cycle,
+                   MAX(CASE niveau WHEN 'rouge' THEN 4 WHEN 'orange' THEN 3 WHEN 'jaune' THEN 2 ELSE 1 END) AS rang
+            FROM trust_scores
+            WHERE contexte IN ('prediction_0533', 'bouffage') AND cycle IS NOT NULL
+              AND (%s::text IS NULL OR version_modele = %s)
+            GROUP BY membre_id, tontine_id, cycle),
+        i AS (
+            SELECT membre_id, tontine_id, cycle,
+                   BOOL_OR(issue <> 'cycle_honore') AS mauvaise, BOOL_OR(issue = 'cycle_honore') AS bonne
+            FROM trust_issues WHERE cycle IS NOT NULL
+            GROUP BY membre_id, tontine_id, cycle)
+        SELECT s.rang, COUNT(*) AS n,
+               COUNT(*) FILTER (WHERE i.mauvaise) AS mauvaises,
+               COUNT(*) FILTER (WHERE i.bonne AND NOT COALESCE(i.mauvaise, FALSE)) AS bonnes
+        FROM s LEFT JOIN i ON i.membre_id = s.membre_id AND i.tontine_id = s.tontine_id AND i.cycle = s.cycle
+        GROUP BY s.rang
+    """, (version, version))
+    niveaux = {n: {"notes": 0, "mauvaises": 0, "bonnes": 0, "inconnues": 0} for n in _RANG}
+    for r in rows:
+        b = niveaux[_NIVEAU[r["rang"]]]
+        b.update(notes=r["n"], mauvaises=r["mauvaises"], bonnes=r["bonnes"],
+                 inconnues=r["n"] - r["mauvaises"] - r["bonnes"])
+    alertes = [niveaux["orange"], niveaux["rouge"]]
+    resolus_alertes = sum(b["mauvaises"] + b["bonnes"] for b in alertes)
+    mauvaises_alertees = sum(b["mauvaises"] for b in alertes)
+    mauvaises_total = sum(b["mauvaises"] for b in niveaux.values())
+    return {"version": version or "toutes", "niveaux": niveaux,
+            "precision": round(mauvaises_alertees / resolus_alertes, 3) if resolus_alertes else None,
+            "rappel": round(mauvaises_alertees / mauvaises_total, 3) if mauvaises_total else None,
+            "issues_connues": sum(b["mauvaises"] + b["bonnes"] for b in niveaux.values())}
+
+
+def texte_bilan(conn, niveau: str) -> str:
+    """Une ligne pour l'admin : le bilan mesuré du modèle à ce niveau, ou « en cours ».
+    SAVEPOINT : un échec n'avorte jamais la transaction du job qui appelle."""
+    try:
+        q(conn, "SAVEPOINT tg_bilan")
+        b = bilan_trust_graph(conn, VERSION_MODELE)["niveaux"].get(niveau)
+        q(conn, "RELEASE SAVEPOINT tg_bilan")
+    except Exception as e:
+        log.warning(f"⚠️ bilan Trust Graph indisponible : {e}")
+        try:
+            q(conn, "ROLLBACK TO SAVEPOINT tg_bilan")
+        except Exception:
+            pass
+        return "Bilan du modèle indisponible."
+    if not b:
+        return ""
+    resolus = b["mauvaises"] + b["bonnes"]
+    if resolus >= BILAN_SEUIL_RESOLUS:
+        return (f"Bilan mesuré : sur {resolus} membres alertés {niveau} dont l'issue est connue, "
+                f"{b['mauvaises']} ont fugué ou perdu leur caution.")
+    return f"Bilan du modèle en cours de mesure ({resolus} issue(s) connue(s) à ce niveau)."
+
+
+def texte_faits(faits: list, signaux: list, retrait: str = "  ") -> str:
+    """Bloc d'alerte pour l'admin : les 5 faits datés les plus forts (vérifiables),
+    à défaut les signaux du modèle. Des constats, jamais une accusation."""
+    lignes = [f["texte"] for f in (faits or [])][:5] or list(signaux or [])[:3]
+    corps = "\n".join(f"{retrait}▪ {x}" for x in lignes) or f"{retrait}▪ (aucun fait marquant)"
+    return f"   Signaux de risque (faits vérifiés) :\n{corps}"
+
+
+def _jours_sans_paiement(tontine: dict, adhesion, paiements: list, mise: int, aujourd_hui) -> list:
+    """Jours de collecte des 7 derniers jours où le membre n'a rien payé ce jour-là et
+    n'avait pas d'avance pour le couvrir (même fenêtre que la feature 2)."""
+    from katechon.core.socle import _est_jour_collecte
+    if not adhesion or adhesion["statut"] in ("Pause", "Exonere", "Quitte") or mise <= 0:
+        return []
+    entree = adhesion["date_adhesion"].astimezone(_WAT).date() if adhesion.get("date_adhesion") else None
+    debut_fenetre = aujourd_hui - timedelta(days=FENETRE_JOURS_MANQUES)
+    debut_recul = debut_fenetre - timedelta(days=RECUL_AVANCE_JOURS)
+    if entree:
+        debut_fenetre, debut_recul = max(debut_fenetre, entree), max(debut_recul, entree)
+    par_jour = {}
+    for p in paiements:
+        j = p["ts"].astimezone(_WAT).date()
+        par_jour[j] = par_jour.get(j, 0) + (p["montant"] or 0)
+    solde, j, manques = 0.0, debut_recul, []
+    while j < aujourd_hui:
+        solde += par_jour.get(j, 0) / mise
+        if _est_jour_collecte(tontine, j):
+            if solde >= 1 - 1e-9:
+                solde -= 1
+            elif j >= debut_fenetre:
+                manques.append(j)
+            else:
+                solde = 0.0                    # une vieille dette n'est pas reportée
+        j += timedelta(days=1)
+    return manques
+
+
+def _dossier_faits(conn, membre_id: int, tontine: dict, adhesion, paiements: list, mise: int,
+                   aujourd_hui, dette_montant: int, date_dernier_bouffage, cotis_post, passage_pos) -> list:
+    """Faits datés et vérifiables qui font monter le risque, du plus fort au plus faible.
+    Ce sont des constats, jamais une accusation : l'admin peut tout vérifier."""
+    faits = []
+    jours = _jours_sans_paiement(tontine, adhesion, paiements, mise, aujourd_hui)
+    if jours:
+        faits.append({"code": "jours_sans_paiement", "dates": [d.isoformat() for d in jours],
+                      "texte": f"{len(jours)} jour(s) de collecte sans paiement ces {FENETRE_JOURS_MANQUES} "
+                               f"derniers jours : " + ", ".join(f"{d:%d/%m}" for d in jours)})
+    if dette_montant:
+        n = fetchone(conn, """SELECT COUNT(*) AS n FROM dettes_ira
+                              WHERE membre_id=%s AND tontine_id=%s AND statut='Due'""",
+                     (membre_id, tontine["id"]))["n"]
+        faits.append({"code": "ira_due", "montant": dette_montant,
+                      "texte": f"IRA due : {dette_montant:,} FCFA ({n} retard(s) non soldé(s))"})
+    try:
+        hh, mm = [int(x) for x in (tontine.get("heure_limite") or "18:00").split(":")]
+    except Exception:
+        hh, mm = 18, 0
+    limite = hh * 60 + mm
+    depuis = datetime.now(_WAT) - timedelta(days=14)
+    tard = [p["ts"].astimezone(_WAT) for p in paiements
+            if p["ts"] >= depuis and p["ts"].astimezone(_WAT).hour * 60 + p["ts"].astimezone(_WAT).minute > limite]
+    if tard:
+        faits.append({"code": "paiements_tardifs", "dates": [t.isoformat() for t in tard],
+                      "texte": f"{len(tard)} paiement(s) envoyé(s) après l'heure limite "
+                               f"({hh:02d}:{mm:02d}) sur 14 jours : "
+                               + ", ".join(f"{t:%d/%m %H:%M}" for t in tard[-5:])})
+    if date_dernier_bouffage:
+        faits.append({"code": "post_bouffage", "date": str(date_dernier_bouffage),
+                      "texte": f"Dernier bouffage le {date_dernier_bouffage:%d/%m/%Y} ; "
+                               f"{cotis_post if cotis_post is not None else 0} cotisation(s) "
+                               f"dans les 30 jours suivants"})
+    for s in fetchall(conn, """SELECT type_sanction, date_sanction FROM sanctions
+                               WHERE membre_id=%s AND date_sanction >= NOW() - INTERVAL '90 days'
+                               ORDER BY date_sanction DESC LIMIT 3""", (membre_id,)):
+        faits.append({"code": "sanction", "date": str(s["date_sanction"]),
+                      "texte": f"Sanction {s['type_sanction'].replace('_', ' ')} le "
+                               f"{s['date_sanction'].astimezone(_WAT):%d/%m}"})
+    for h in fetchall(conn, """SELECT delta, raison, created_at FROM historique_score_confiance
+                               WHERE membre_id=%s AND delta < 0 AND created_at >= NOW() - INTERVAL '30 days'
+                               ORDER BY created_at DESC LIMIT 3""", (membre_id,)):
+        faits.append({"code": "chute_confiance", "date": str(h["created_at"]),
+                      "texte": f"Score de confiance {h['delta']} le {h['created_at'].astimezone(_WAT):%d/%m} "
+                               f"({h['raison']})"})
+    if passage_pos and passage_pos.get("total"):
+        faits.append({"code": "position", "texte": f"Passe en position {passage_pos['ordre']}/"
+                                                  f"{passage_pos['total']} du cycle"})
+    return faits
+
+
+def _paiements_membre(conn, membre_id: int, tontine_id: int, depuis: datetime) -> list:
+    """Cotisations confirmées du membre depuis `depuis`, triées par date : dicts
+    {ts, montant}. `ts` est l'heure où le membre a SOUMIS sa preuve
+    (cotisations_manuelles.date_soumission, seul chemin d'une cotisation confirmée),
+    pas l'heure de confirmation par l'admin. Repli sur transactions.date_heure pour
+    les données plus anciennes que les soumissions enregistrées."""
+    lignes = fetchall(conn, """
+        SELECT date_soumission AS ts, montant_declare AS montant FROM cotisations_manuelles
+        WHERE membre_id=%s AND tontine_id=%s AND statut='Confirme' AND date_soumission >= %s
+        ORDER BY date_soumission
+    """, (membre_id, tontine_id, depuis))
+    if lignes:
+        return lignes
+    return fetchall(conn, """
+        SELECT date_heure AS ts, montant_brut AS montant FROM transactions
+        WHERE membre_id=%s AND tontine_id=%s AND type_transaction='Cotisation' AND statut='Confirmee'
+          AND date_heure >= %s
+        ORDER BY date_heure
+    """, (membre_id, tontine_id, depuis))
+
+
+def _periodes_recentes(tontine: dict, adhesion, paiements: list, mise: int, aujourd_hui) -> tuple:
+    """(périodes payées, périodes dues) sur les FENETRE_JOURS_MANQUES derniers jours,
+    d'hier à J-7, jamais avant l'adhésion. Le payé est un montant divisé par la mise
+    (une avance couvre plusieurs périodes) ; l'avance payée dans les RECUL_AVANCE_JOURS
+    précédents est reportée sur la fenêtre, une dette plus ancienne ne l'est pas.
+    Pause, Exonere ou sortie : rien n'est dû."""
+    # Import local : socle importe déjà ce module (_update_score_confiance).
+    from katechon.core.socle import _est_jour_collecte
+    if not adhesion or adhesion["statut"] in ("Pause", "Exonere", "Quitte") or mise <= 0:
+        return 0.0, 0
+    entree = adhesion["date_adhesion"].astimezone(_WAT).date() if adhesion.get("date_adhesion") else None
+    debut_fenetre = aujourd_hui - timedelta(days=FENETRE_JOURS_MANQUES)
+    debut_recul = debut_fenetre - timedelta(days=RECUL_AVANCE_JOURS)
+    if entree:
+        debut_fenetre, debut_recul = max(debut_fenetre, entree), max(debut_recul, entree)
+    par_jour = {}
+    for p in paiements:
+        j = p["ts"].astimezone(_WAT).date()
+        par_jour[j] = par_jour.get(j, 0) + (p["montant"] or 0)
+    avance, j = 0.0, debut_recul
+    while j < debut_fenetre:                     # solde jour par jour, jamais négatif
+        du = 1 if _est_jour_collecte(tontine, j) else 0
+        avance = max(0.0, avance + par_jour.get(j, 0) / mise - du)
+        j += timedelta(days=1)
+    dues, payees = 0, avance
+    while j < aujourd_hui:
+        dues += 1 if _est_jour_collecte(tontine, j) else 0
+        payees += par_jour.get(j, 0) / mise
+        j += timedelta(days=1)
+    return min(payees, float(dues)), dues
 
 
 def _agreger_score_risque_fugue(score_brut: float, features: dict, signaux: list) -> dict:
@@ -124,34 +400,38 @@ def calculer_score_risque_fugue(conn, membre_id: int, tontine_id: int) -> dict:
             FROM membres WHERE id=%s
         """, (membre_id,))
         tontine = fetchone(conn,
-            "SELECT type_tontine, montant_place, cycle_actuel, heure_ouverture FROM tontines WHERE id=%s",
+            """SELECT id, type_tontine, montant_place, cycle_actuel, heure_ouverture, heure_limite,
+                      jour_semaine, jour_mois
+               FROM tontines WHERE id=%s""",
             (tontine_id,))
         if not membre or not tontine:
-            return {"score": 0, "niveau": "inconnu", "features": {}, "recommandation": "", "signaux": []}
+            return {"score": 0, "niveau": "inconnu", "features": {}, "recommandation": "", "signaux": [],
+                    "faits": []}
 
         score = 0.0
         features = {}
         signaux = []
 
-        # ── Feature 1 : Régularité historique (poids 25) ────────────────────
-        # On mesure la variance des intervalles entre cotisations.
-        # Un membre fiable cotise à intervalle régulier (variance basse).
-        intervalles = fetchall(conn, """
-            WITH ordered_cotis AS (
-                SELECT date_heure,
-                       LAG(date_heure) OVER (ORDER BY date_heure) AS prev_date
-                FROM transactions
-                WHERE membre_id=%s AND tontine_id=%s
-                  AND type_transaction='Cotisation' AND statut='Confirmee'
-                  AND date_heure >= NOW() - INTERVAL '60 days'
-            )
-            SELECT EXTRACT(EPOCH FROM (date_heure - prev_date)) / 86400.0 AS jours_ecart
-            FROM ordered_cotis
-            WHERE prev_date IS NOT NULL
+        maintenant  = datetime.now(_WAT)
+        aujourd_hui = maintenant.date()
+        adhesion = fetchone(conn, """
+            SELECT nombre_places, statut, date_adhesion FROM adhesions WHERE membre_id=%s AND tontine_id=%s
         """, (membre_id, tontine_id))
+        places = (adhesion["nombre_places"] if adhesion else 1) or 1
+        mise   = (tontine["montant_place"] or 0) * places
+        # Heures où le membre a soumis ses preuves, sur la plus longue période utilisée.
+        recul = RECUL_AVANCE_JOURS + FENETRE_JOURS_MANQUES
+        paiements = _paiements_membre(conn, membre_id, tontine_id,
+                                      datetime.combine(aujourd_hui - timedelta(days=recul), time(0), _WAT))
+
+        # ── Feature 1 : Régularité historique (poids 25) ────────────────────
+        # On mesure la variance des intervalles entre les soumissions du membre.
+        # Un membre fiable cotise à intervalle régulier (variance basse).
+        dates_60j = [p["ts"] for p in paiements if p["ts"] >= maintenant - timedelta(days=60)]
+        intervalles = [(b - a).total_seconds() / 86400.0 for a, b in zip(dates_60j, dates_60j[1:])]
 
         if len(intervalles) >= 5:
-            ecarts = [float(i["jours_ecart"]) for i in intervalles if i["jours_ecart"] is not None]
+            ecarts = intervalles
             if ecarts:
                 moy = sum(ecarts) / len(ecarts)
                 variance = sum((e - moy) ** 2 for e in ecarts) / len(ecarts)
@@ -187,6 +467,7 @@ def calculer_score_risque_fugue(conn, membre_id: int, tontine_id: int) -> dict:
               AND date_heure >= NOW() - INTERVAL '30 days'
         """, (membre_id, tontine_id))["n"]
 
+        tendance_score = 0
         if cotis_30_60j >= 5:
             ratio_recent = cotis_0_30j / cotis_30_60j if cotis_30_60j > 0 else 1
             if ratio_recent < 0.5:
@@ -196,12 +477,18 @@ def calculer_score_risque_fugue(conn, membre_id: int, tontine_id: int) -> dict:
             elif ratio_recent < 0.75:
                 tendance_score = 12
                 signaux.append("Léger ralentissement des cotisations")
-            else:
-                tendance_score = 0
-            features["tendance_recente"] = tendance_score
-            score += tendance_score
-        else:
-            features["tendance_recente"] = 0
+
+        # Jours de collecte manqués ces 7 derniers jours, mêmes paliers : visible même
+        # sans 60 jours d'historique, et quand le membre décroche juste avant son tour.
+        payees, dues = _periodes_recentes(tontine, adhesion, paiements, mise, aujourd_hui)
+        ratio_paye = payees / dues if dues else 1.0
+        manques_score = 20 if ratio_paye < 0.5 else 12 if ratio_paye < 0.75 else 0
+        if manques_score:
+            signaux.append(f"Jours de collecte manqués : {round(dues - payees)} sur {dues} "
+                           f"ces {FENETRE_JOURS_MANQUES} derniers jours")
+        tendance_score = max(tendance_score, manques_score)
+        features["tendance_recente"] = tendance_score
+        score += tendance_score
 
         # ── Feature 3 : Score de confiance inversé (poids 15) ──────────────
         # score_confiance va de 0 à 100. On l'inverse en risque.
@@ -213,15 +500,16 @@ def calculer_score_risque_fugue(conn, membre_id: int, tontine_id: int) -> dict:
             signaux.append(f"Score de confiance faible ({confiance}/100)")
 
         # ── Feature 4 : Dettes en cours (poids 15) ──────────────────────────
+        # Encours réel : les dettes IRA restent 'Due' jusqu'à leur prélèvement au bouffage.
         dettes = fetchone(conn, """
-            SELECT
-                COALESCE(SUM(CASE WHEN statut='Due' THEN montant ELSE 0 END), 0) AS ira_due
+            SELECT COALESCE(SUM(montant), 0) AS ira_due
             FROM dettes_ira
-            WHERE membre_id=%s AND tontine_id=%s
+            WHERE membre_id=%s AND tontine_id=%s AND statut='Due'
         """, (membre_id, tontine_id))
         dette_montant = dettes["ira_due"] or 0
-        # Ratio de dette / capacité de cotisation
-        capacite = tontine["montant_place"] * 30  # ~1 mois
+        # Ratio de dette / capacité de cotisation d'un mois réel : sa mise, ses places
+        # et le nombre de périodes de collecte dans un mois.
+        capacite = mise * _PERIODES_PAR_MOIS.get(tontine["type_tontine"], 30)
         ratio_dette = min(1.0, dette_montant / capacite) if capacite > 0 else 0
         dette_score = ratio_dette * 15
         features["dettes"] = round(dette_score, 1)
@@ -258,18 +546,14 @@ def calculer_score_risque_fugue(conn, membre_id: int, tontine_id: int) -> dict:
             h_ouv, m_ouv = 5, 0
         ouverture_secondes = h_ouv * 3600 + m_ouv * 60
 
-        cotis_recent = fetchall(conn, """
-            SELECT EXTRACT(EPOCH FROM (date_heure - date_heure::date)) - %s AS secs_apres_ouverture
-            FROM transactions
-            WHERE membre_id=%s AND tontine_id=%s
-              AND type_transaction='Cotisation' AND statut='Confirmee'
-              AND date_heure >= NOW() - INTERVAL '14 days'
-            LIMIT 14
-        """, (ouverture_secondes, membre_id, tontine_id))
+        # Les 14 soumissions les plus récentes des 14 derniers jours, à l'heure locale.
+        cotis_recent = [p["ts"].astimezone(_WAT) for p in reversed(paiements)
+                        if p["ts"] >= maintenant - timedelta(days=14)][:14]
 
         if cotis_recent:
-            heures = [float(c["secs_apres_ouverture"]) / 3600 for c in cotis_recent
-                      if c["secs_apres_ouverture"] is not None and float(c["secs_apres_ouverture"]) >= 0]
+            secs = [ts.hour * 3600 + ts.minute * 60 + ts.second + ts.microsecond / 1e6 - ouverture_secondes
+                    for ts in cotis_recent]
+            heures = [s / 3600 for s in secs if s >= 0]
             if heures:
                 moy_heure = sum(heures) / len(heures)
                 if moy_heure > 10:  # paye 10h+ après l'ouverture → tard
@@ -303,6 +587,7 @@ def calculer_score_risque_fugue(conn, membre_id: int, tontine_id: int) -> dict:
         # Signal le plus important : après avoir encaissé lors du cycle précédent,
         # le membre a-t-il continué à cotiser normalement ?
         # Un fuyard typique disparaît dans les 30 jours qui suivent son bouffage.
+        cotis_post = None
         dernier_bouffage = fetchone(conn, """
             SELECT date_bouffage FROM liste_passage
             WHERE membre_id=%s AND tontine_id=%s AND statut='Paye'
@@ -386,12 +671,38 @@ def calculer_score_risque_fugue(conn, membre_id: int, tontine_id: int) -> dict:
             features["position_cycle"] = position_score
             score += position_score
 
+        # ── Règle plancher : glissement avant bouffage ──────────────────────
+        # Bouffage dans les 7 jours et moins de la moitié des jours de collecte
+        # récents payés : au moins orange. Ne baisse jamais un score.
+        if dues and ratio_paye < 0.5:
+            prochain = fetchone(conn, """
+                SELECT date_bouffage FROM liste_passage
+                WHERE membre_id=%s AND tontine_id=%s AND cycle=%s AND statut IN ('En_attente','Notifie')
+                  AND date_bouffage BETWEEN CURRENT_DATE AND CURRENT_DATE + 7
+                ORDER BY date_bouffage LIMIT 1
+            """, (membre_id, tontine_id, tontine["cycle_actuel"]))
+            if prochain:
+                signaux.insert(0, f"Glissement avant bouffage : {payees:.0f} période(s) payée(s) sur {dues} "
+                                  f"ces {FENETRE_JOURS_MANQUES} derniers jours, bouffage le "
+                                  f"{prochain['date_bouffage']:%d/%m}")
+                score = max(score, SCORE_PLANCHER_GLISSEMENT * POIDS_MAX_TRUST_GRAPH / 100)
+
         # ── Normalisation et niveau final ───────────────────────────────────
-        return _agreger_score_risque_fugue(score, features, signaux)
+        res = _agreger_score_risque_fugue(score, features, signaux)
+        # Dossier de faits datés pour l'admin : n'altère jamais le score.
+        try:
+            res["faits"] = _dossier_faits(
+                conn, membre_id, tontine, adhesion, paiements, mise, aujourd_hui, dette_montant,
+                dernier_bouffage["date_bouffage"] if dernier_bouffage else None, cotis_post, passage_pos)
+        except Exception as e:
+            log.warning(f"⚠️ dossier de faits m={membre_id} t={tontine_id} : {e}")
+            res["faits"] = []
+        return res
 
     except Exception as e:
         log.error(f"❌ calculer_score_risque_fugue m={membre_id} t={tontine_id} : {e}", exc_info=True)
-        return {"score": 0, "niveau": "erreur", "features": {}, "recommandation": "", "signaux": []}
+        return {"score": 0, "niveau": "erreur", "features": {}, "recommandation": "", "signaux": [],
+                "faits": []}
 
 
 @healed()
@@ -407,7 +718,7 @@ def alerter_risques_bouffage_imminent():
         conn = get_conn()
         # Membres dont le bouffage arrive dans les 7 prochains jours
         prochains = fetchall(conn, """
-            SELECT lp.membre_id, lp.tontine_id, lp.ordre, lp.date_bouffage,
+            SELECT lp.id AS passage_id, lp.cycle, lp.membre_id, lp.tontine_id, lp.ordre, lp.date_bouffage,
                    t.nom AS nom_tontine, t.id AS tid,
                    m.nom_complet, m.whatsapp
             FROM liste_passage lp
@@ -422,10 +733,18 @@ def alerter_risques_bouffage_imminent():
         """)
 
         alertes_par_admin = {}  # admin_wa → liste d'alertes
+        bilans = {}             # niveau → ligne de bilan, calculée une fois par passage du job
+
+        def _bilan(niveau):
+            if niveau not in bilans:
+                bilans[niveau] = texte_bilan(conn, niveau)
+            return bilans[niveau]
         erreurs_par_admin = {}  # admin_wa → liste de membres en échec de calcul
 
         for p in prochains:
             score_dict = calculer_score_risque_fugue(conn, p["membre_id"], p["tontine_id"])
+            journaliser_score(score_dict, p["membre_id"], p["tontine_id"], "prediction_0533",
+                              p["passage_id"], p["cycle"])
 
             if score_dict["niveau"] == "erreur":
                 # Échec du calcul — ne JAMAIS traiter comme "zéro risque" (fail-open).
@@ -466,6 +785,8 @@ def alerter_risques_bouffage_imminent():
                 "niveau":         score_dict["niveau"],
                 "emoji":          emoji,
                 "signaux":        score_dict["signaux"],
+                "faits":          score_dict.get("faits") or [],
+                "bilan":          _bilan(score_dict["niveau"]),
                 "recommandation": score_dict["recommandation"],
             })
 
@@ -496,13 +817,13 @@ def alerter_risques_bouffage_imminent():
                 f"à risque dans les 7 prochains jours.\n\n"
             )
             for a in alertes:
-                signaux_txt = "\n".join(f"      ▪ {s}" for s in a["signaux"][:3])
                 msg += (
                     f"{a['emoji']} *{a['membre']}*\n"
                     f"   Tontine : {a['tontine']}\n"
                     f"   Bouffage dans : J+{a['jours_avant']}\n"
                     f"   Score risque : *{a['score']}/100* ({a['niveau']})\n"
-                    f"   Signaux :\n{signaux_txt}\n"
+                    f"{texte_faits(a['faits'], a['signaux'], '      ')}\n"
+                    f"   _{a['bilan']}_\n"
                     f"   👉 *{a['recommandation']}*\n\n"
                 )
             msg += (
@@ -575,7 +896,10 @@ def commande_admin_score_risque(wa_admin: str, nom_membre: str) -> str:
             return f"❌ Membre '{nom_membre}' introuvable dans votre tontine."
 
         result = calculer_score_risque_fugue(conn, membre["id"], admin["tontine_id"])
+        cycle_adm = fetchone(conn, "SELECT cycle_actuel FROM tontines WHERE id=%s", (admin["tontine_id"],))
         release_conn(conn)
+        journaliser_score(result, membre["id"], admin["tontine_id"], "commande_admin",
+                          None, (cycle_adm or {}).get("cycle_actuel"))
 
         emoji_map = {"vert": "🟢", "jaune": "🟡", "orange": "🟠", "rouge": "🔴"}
         emoji = emoji_map.get(result["niveau"], "⚪")
@@ -868,7 +1192,11 @@ def commande_admin_cas_resolu(wa_admin: str, args_texte: str) -> str:
             q(conn, "UPDATE adhesions SET statut='Quitte' WHERE membre_id=%s AND tontine_id=%s",
               (c["membre_id"], c["tontine_id"]))
             # Comme une cession (menu 9 C) : ses tours non servis ne seront pas payés.
-            q(conn, """UPDATE liste_passage SET statut='Cede'
+            # Un tour bloqué ou approuvé est libéré avec le reste : le retrait prime sur le
+            # soupçon (ni interception ni saisie de caution).
+            q(conn, """UPDATE liste_passage
+                       SET statut='Cede', bloque_suspect=0, date_blocage=NULL,
+                           debloque_le=NULL, debloque_pour=NULL, bouffage_complet=0
                        WHERE membre_id=%s AND tontine_id=%s AND statut='En_attente'""",
               (c["membre_id"], c["tontine_id"]))
         q(conn, "UPDATE cas_difficiles SET statut='Termine' WHERE id = ANY(%s)", ([x["id"] for x in cas],))
