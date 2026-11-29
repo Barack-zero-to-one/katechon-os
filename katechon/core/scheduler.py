@@ -63,6 +63,7 @@ from katechon.finance.supervision import (
 from katechon.finance.trust_graph import alerter_risques_bouffage_imminent, lever_pauses_echues
 from katechon.messaging.whatsapp import GREENAPI_INSTANCE_ID, OWNER_WA, _expediteur, _outbox_drain, vider_expediteurs
 from katechon.handlers.owner import envoyer_releve_fmp_post_bouffage, rapport_groupes_fin_journee
+from katechon.handlers.webhook import reprendre_recus_journalises
 
 __all__ = ["PUBLIC_URL", "detecter_url_publique", "tester_connexion_postgresql",
     "creer_base_postgresql", "demarrer_scheduler", "_demarrage", "_demarrage_lock",
@@ -179,6 +180,8 @@ def demarrer_scheduler():
 
     # ── Outbox drain — réessaie les messages WhatsApp non envoyés ────────
     scheduler.add_job(_outbox_drain,             "interval", seconds=30,  id="outbox_drain")
+    # Reçus acquittés pas encore enregistrés (crash, base indisponible, plafond global)
+    scheduler.add_job(reprendre_recus_journalises, "interval", seconds=30, id="inbox_reprise")
     scheduler.add_job(_purger_sessions_expirees, "interval", minutes=5,   id="purge_sessions")
     scheduler.add_job(_sauvegarder_sessions,     "interval", seconds=60,  id="sessions_backup")
 
@@ -353,6 +356,13 @@ def _initialiser(hote: str, port: int):
     _enregistrer_arret()              # le pool ouvert sera fermé même si la suite échoue
     init_db()
     _restaurer_sessions()
+    # Reçus acquittés avant un arrêt brutal et jamais enregistrés : relancés tout de suite.
+    try:
+        n = reprendre_recus_journalises(au_demarrage=True)
+        if n:
+            log.info(f"✅ {n} reçu(s) journalisé(s) relancé(s) au démarrage.")
+    except Exception as e:
+        log.error(f"❌ Reprise des reçus au démarrage : {e}")
     _demarrage["sessions_restaurees"] = True
     log.info("✅ Base de données v9.18 initialisée.")
 
