@@ -70,7 +70,8 @@ from katechon.core.socle import (   # katechon/core/socle.py
 from katechon.core.etat import (   # sessions, limiteur, exécuteurs : katechon/core/etat.py
     WAITRESS_THREADS, RATE_LIMIT_MAX, RATE_LIMIT_FENETRE, RATE_LIMIT_GLOBAL_MAX, _sessions_membre,
     _sessions_admin, _sessions_kyc, _sessions_config, _rate_limiter, _sessions_lock, _msg_executor,
-    _download_executor, _groupes_intro_envoyes, session_valide, rate_limit_ok, _sessions_path,
+    _download_executor, _groupes_intro_envoyes, session_valide, rate_limit_ok, rate_limit_motif,
+    MSG_WORKERS, _sessions_path,
     _sessions_bak_lock, _sessions_owner, _purger_sessions_expirees, _sauvegarder_sessions,
     _restaurer_sessions,
 )
@@ -216,7 +217,7 @@ from katechon.handlers.groupe import (   # katechon/handlers/groupe.py
 from katechon.handlers.webhook import (   # katechon/handlers/webhook.py
     webhook_whatsapp_verify, _traiter_groupe_participants, webhook_whatsapp_greenapi,
     _greenapi_telecharger_media, _traiter_message_greenapi, _traiter_screenshot_cotisation_bytes,
-    register_webhook,
+    register_webhook, reprendre_recus_journalises,
 )
 from katechon.routes import enregistrer_routes   # webhook + dashboard : katechon/routes.py
 enregistrer_routes(app)
