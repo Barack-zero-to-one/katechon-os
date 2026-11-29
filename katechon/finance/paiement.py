@@ -19,6 +19,7 @@ from katechon.security import screenshot_integrity as si
 from katechon.core.audit import log_audit
 from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn, verrou_ordre_tontine
 from katechon.core.health import healed
+from katechon.core.signalement import signaler_erreur
 from katechon.core.socle import (
     FRAIS_FMP,
     HEURE_LIMITE_DEF,
@@ -35,7 +36,7 @@ from katechon.core.socle import (
 )
 from katechon.messaging.whatsapp import wa_admins_tontine, wa_groupe, wa_owner, wa_prive, wa_quitter_groupe
 
-__all__ = ["hash_screenshot", "screenshot_deja_utilise", "enregistrer_screenshot",
+__all__ = ["cotisations_manquantes_du_cycle", "hash_screenshot", "screenshot_deja_utilise", "enregistrer_screenshot",
     "reference_deja_utilisee", "enregistrer_reference", "screenshot_near_duplicate",
     "MontantAberrantError", "enregistrer_cotisation_manuelle", "_incrementer_slip_cycle",
     "_reclasser_en_dernier", "confirmer_cotisation", "rejeter_cotisation",
@@ -545,6 +546,9 @@ def confirmer_cotisation(conn, cotis_id: int, admin_wa: str) -> dict:
                       f"Tontine#{cotis['tontine_id']} | Soumis:{soumis_local.strftime('%H:%M')} > {h_lim}+5min")
     except Exception as _re:
         log.warning(f"⚠️ Reclassement retard non bloquant : {_re}")
+        signaler_erreur(_re, "confirmer_cotisation", financier=True,   # IRA ou retard non enregistré
+                        contexte={"cotis_id": cotis_id, "membre_id": cotis["membre_id"],
+                                  "tontine_id": cotis["tontine_id"]})
 
     _verifier_credit_comm(conn, cotis["tontine_id"])
     log_audit("COTISATION_CONFIRMEE",
@@ -620,7 +624,8 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
                                 caution: int,
                                 deductions_detail: str = "",
                                 caution_reelle: int = None,
-                                dettes_ira: list = None) -> int:
+                                dettes_ira: list = None,
+                                apres_commit=None) -> int:
     """
     Déclenche le flux de bouffage manuel.
     DM au bénéficiaire pour son numéro MM.
@@ -657,11 +662,18 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
         q(conn, "UPDATE dettes_ira SET bouffage_id=%s WHERE id = ANY(%s) AND statut='Due'",
           (bouffage_id, [d["id"] for d in dettes_ira]))
     conn.commit()
+    if apres_commit:
+        apres_commit()   # l'appelant sait que le bouffage est enregistré, quoi qu'il arrive ensuite
 
     membre  = fetchone(conn,
         "SELECT nom_complet, whatsapp FROM membres WHERE id=%s", (membre_id,))
     tontine = fetchone(conn,
         "SELECT nom FROM tontines WHERE id=%s", (tontine_id,))
+    # Numéro de retrait déjà connu (membre Telegram, enregistré à l'inscription) :
+    # le DM ne le redemande pas, et il est appliqué juste après.
+    numero_connu = fetchone(conn, "SELECT id, nom_complet, whatsapp, numero_momo, operateur_momo "
+                                  "FROM membres WHERE id=%s AND numero_momo IS NOT NULL "
+                                  "AND operateur_momo IN ('cm.mtn', 'cm.orange')", (membre_id,))
 
     if not membre or not tontine:
         return bouffage_id
@@ -684,6 +696,13 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
               f"cette cagnotte, ne sont *pas* restituées (IRA de retard et/ou "
               f"cotisations manquantes).\n\n"
         )
+    elif caution == 0:
+        # Rien de retenu (bouffage complet, caution désactivée) : pas de section caution.
+        decompte = (
+            f"  Cagnotte brute    : {montant_brut:>10,} FCFA\n"
+            f"  ─────────────────────────────────\n"
+            f"  *MONTANT NET      : {montant_net:>10,} FCFA*\n\n"
+        )
     else:
         decompte = (
             f"  Cagnotte brute    : {montant_brut:>10,} FCFA\n"
@@ -701,12 +720,17 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
         f"*I. DÉCOMPTE FINANCIER*\n\n"
         f"{decompte}"
-        f"*III. INSTRUCTIONS*\n\n"
-        f"  Envoyez votre numéro Mobile Money, précédé de l'opérateur :\n\n"
-        f"    *MTN +237690XXXXXX*\n"
-        f"  ou\n"
-        f"    *ORANGE +237699XXXXXX*\n\n"
-        f"  ⏱ Vous avez *2 heures* pour répondre.\n\n"
+        f"*{'II' if caution == 0 else 'III'}. INSTRUCTIONS*\n\n"   # sans retenue, pas de section II
+        + (f"  Votre bouffage sera versé sur votre numéro enregistré :\n\n"
+           f"    *{numero_connu['numero_momo']}*\n\n"
+           f"  Vous n'avez rien à envoyer.\n\n"
+           if numero_connu else
+           f"  Envoyez votre numéro Mobile Money, précédé de l'opérateur :\n\n"
+           f"    *MTN +237690XXXXXX*\n"
+           f"  ou\n"
+           f"    *ORANGE +237699XXXXXX*\n\n"
+           f"  ⏱ Vous avez *2 heures* pour répondre.\n\n")
+        +
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"_Réf. COBAC R-2019/01 — Barack & AI Development Facilities Ltd_"
     )
@@ -724,13 +748,25 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
         f"Bénéficiaire : *{membre['nom_complet']}*\n\n"
         f"📊 *DÉCOMPTE FINANCIER :*\n"
         f"{detail}\n\n"
-        f"En attente du numéro Mobile Money...\n"
-        f"⏱ Délai : 2 heures\n\n"
+        + (f"Numéro Mobile Money déjà enregistré : *{numero_connu['numero_momo']}*.\n"
+           f"Le détail du virement suit.\n\n"
+           if numero_connu else
+           f"En attente du numéro Mobile Money...\n"
+           f"⏱ Délai : 2 heures\n\n")
+        +
         f"_TontineBot Pro — BADF Ltd_"
     )
 
     log_audit("BOUFFAGE_DECLENCHE",
               f"Membre#{membre_id} | Tontine#{tontine_id} | Net:{montant_net:,} FCFA")
+
+    # Numéro connu : appliqué tout de suite, le bouffage n'attend jamais un numéro.
+    if numero_connu:
+        mm = numero_connu
+        op = "MTN" if mm["operateur_momo"] == "cm.mtn" else "ORANGE"
+        rep = traiter_reponse_numero_bouffage(mm["whatsapp"], f"{op} {mm['numero_momo']}", mm)
+        if rep:
+            wa_prive(mm["whatsapp"], rep)
     return bouffage_id
 
 
@@ -752,7 +788,7 @@ def traiter_reponse_numero_bouffage(wa: str, texte: str, membre: dict):
             SELECT bm.*, t.nom AS tontine_nom
             FROM bouffages_manuels bm JOIN tontines t ON t.id = bm.tontine_id
             WHERE bm.membre_id=%s AND bm.statut='En_attente'
-            ORDER BY bm.id DESC LIMIT 1
+            ORDER BY (bm.expiration IS NULL), bm.id DESC LIMIT 1
         """, (membre["id"],))
         if not bouffage:
             return None
@@ -786,9 +822,17 @@ def traiter_reponse_numero_bouffage(wa: str, texte: str, membre: dict):
             if not b2 or b2["statut"] != "En_attente":
                 conn.rollback()
                 return "ℹ️ Ce bouffage a déjà été traité."
+            # Un membre peut avoir deux bouffages en attente (tour du jour + rattrapage, ou
+            # plusieurs places) : son numéro vaut pour tous ceux dont on lui a demandé le
+            # numéro (expiration renseignée) dans cette tontine, chacun annoncé à l'admin.
             cur.execute("""UPDATE bouffages_manuels
                            SET statut='Vire', numero_mm=%s, operateur_cashout=%s
-                           WHERE id=%s""", (numero, operateur, bouffage["id"]))
+                           WHERE membre_id=%s AND tontine_id=%s AND statut='En_attente'
+                             AND (id=%s OR (expiration IS NOT NULL
+                                            AND expiration > NOW() - INTERVAL '1 day'))
+                           RETURNING id, montant_net""",
+                        (numero, operateur, bouffage["membre_id"], bouffage["tontine_id"], bouffage["id"]))
+            regles = sorted(cur.fetchall(), key=lambda r: r["id"])
             conn.commit()
         except Exception as e:
             conn.rollback()
@@ -798,16 +842,18 @@ def traiter_reponse_numero_bouffage(wa: str, texte: str, membre: dict):
             cur.close()
 
         log_audit("BOUFFAGE_NUMERO_RECU",
-                  f"Bouffage#{bouffage['id']} | Membre#{membre['id']} | {numero} ({operateur})", wa)
+                  f"Bouffage#{','.join(str(r['id']) for r in regles)} | Membre#{membre['id']} | "
+                  f"{numero} ({operateur})", wa)
 
         wa_admins_tontine(bouffage["tontine_id"],
             f"💸 *NUMÉRO REÇU — {bouffage['tontine_nom']}*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"Bénéficiaire : *{membre['nom_complet']}*\n"
-            f"Montant net  : *{bouffage['montant_net']:,} FCFA*\n"
-            f"Numéro MM    : *{numero}* ({'MTN' if operateur == 'cm.mtn' else 'Orange'})\n\n"
+            + "".join(f"Montant net  : *{r['montant_net']:,} FCFA* (bouffage #{r['id']})\n" for r in regles)
+            + f"Numéro MM    : *{numero}* ({'MTN' if operateur == 'cm.mtn' else 'Orange'})\n\n"
             f"Effectuez le virement, puis tapez :\n"
-            f"*admin {bouffage['tontine_nom']}* puis *BOUFFAGE_VIRE {bouffage['id']}*\n\n"
+            f"*admin {bouffage['tontine_nom']}* puis "
+            + " et ".join(f"*BOUFFAGE_VIRE {r['id']}*" for r in regles) + "\n\n"
             f"_TontineBot Pro — BADF Ltd_"
         )
         return (
@@ -1003,6 +1049,41 @@ def _rapport_ponctualite_cycle(conn, tontine_id: int, cycle: int) -> dict:
     }
 
 
+def cotisations_manquantes_du_cycle(conn, tontine, membre_id: int, places: int = 1):
+    """(périodes impayées, montant) du membre sur le cycle EN COURS, quel que soit
+    son historique passé : périodes de collecte dues depuis le début du cycle jusqu'à
+    hier (le bouffage passe avant l'heure limite du jour), moins ce qu'il a payé
+    depuis ce début, en montant (une avance sur plusieurs périodes compte pour toutes).
+
+    Début du cycle : tontines.date_debut_cycle, sinon la première date de bouffage du
+    cycle courant, sinon la date de création de la tontine.
+    `tontine` est la ligne tontines (dict) ou son id.
+    """
+    if not isinstance(tontine, dict) or "date_debut_cycle" not in tontine or "type_tontine" not in tontine:
+        tid = tontine if not isinstance(tontine, dict) else tontine["id"]
+        tontine = fetchone(conn, "SELECT * FROM tontines WHERE id=%s", (tid,))
+    places = places or 1
+    mise   = int(tontine["montant_place"]) * places
+    debut  = tontine.get("date_debut_cycle")
+    if debut is None:
+        r = fetchone(conn, """SELECT MIN(date_bouffage) d FROM liste_passage
+                              WHERE tontine_id=%s AND cycle=%s""", (tontine["id"], tontine["cycle_actuel"]))
+        debut = r["d"] if r and r["d"] else None
+    if debut is None and tontine.get("date_creation"):
+        debut = tontine["date_creation"].date() if hasattr(tontine["date_creation"], "date") else tontine["date_creation"]
+    aujourd_hui = datetime.now().date()
+    if debut is None or debut >= aujourd_hui:
+        return 0, 0
+    dues = sum(1 for k in range((aujourd_hui - debut).days)
+               if _est_jour_collecte(tontine, debut + timedelta(days=k)))
+    paye = fetchone(conn, """SELECT COALESCE(SUM(montant_brut),0) s FROM transactions
+                             WHERE membre_id=%s AND tontine_id=%s AND type_transaction='Cotisation'
+                               AND statut='Confirmee' AND date_heure::date >= %s""",
+                    (membre_id, tontine["id"], debut))["s"]
+    manquantes = max(0, dues - int(paye) // mise) if mise else 0
+    return manquantes, manquantes * mise
+
+
 def _verifier_fin_cycle(conn, tontine_id: int):
     """
     Appelée après chaque bouffage confirmé.
@@ -1161,7 +1242,7 @@ def demarrer_nouveau_cycle(tontine_id: int, admin_wa: str) -> str:
         nouveau_cycle = ancien_cycle + 1
 
         # Incrémenter le cycle
-        q(conn, "UPDATE tontines SET cycle_actuel=%s WHERE id=%s",
+        q(conn, "UPDATE tontines SET cycle_actuel=%s, date_debut_cycle=CURRENT_DATE WHERE id=%s",
           (nouveau_cycle, tontine_id))
 
         # Remettre les passages en attente pour le nouveau cycle
@@ -1596,7 +1677,7 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
     }
 
 
-@healed()
+@healed(financier=True)
 def verifier_et_liberer_cautions():
     """
     Lancé quotidiennement à 9h00.
