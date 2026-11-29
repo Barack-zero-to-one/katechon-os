@@ -38,6 +38,7 @@ from katechon.handlers.menu_membre import traiter_menu_membre
 from katechon.finance.ocr import lire_screenshot_mobile_money
 from katechon.handlers.owner import traiter_menu_owner
 from katechon.finance.paiement import (
+    _reclasser_en_dernier,
     enregistrer_cotisation_manuelle,
     hash_screenshot,
     reference_deja_utilisee,
@@ -479,6 +480,58 @@ def traiter_message(m: MessageEntrant, eid: str = None, reprise: bool = False):
         wa_prive(wa, rep_membre)
 
 
+def _tontine_du_message(conn, membre_id: int, group_id: str = ""):
+    """La tontine active du membre concernée par ce message : celle du groupe, sinon la première."""
+    if group_id:
+        r = fetchone(conn, """SELECT a.tontine_id FROM adhesions a JOIN tontines t ON t.id = a.tontine_id
+                              WHERE a.membre_id=%s AND a.statut='Actif' AND t.statut='Active'
+                                AND t.whatsapp_groupe=%s LIMIT 1""", (membre_id, group_id))
+    else:
+        r = fetchone(conn, """SELECT a.tontine_id FROM adhesions a JOIN tontines t ON t.id = a.tontine_id
+                              WHERE a.membre_id=%s AND a.statut='Actif' AND t.statut='Active' LIMIT 1""",
+                     (membre_id,))
+    return r["tontine_id"] if r else None
+
+
+def _reclasser_fraudeur(conn, membre: dict, tontine_id: int, wa: str, preuve: str):
+    """Reçu ou référence appartenant à un AUTRE membre : son tour passe à la dernière
+    place encore à servir et prend la date de cette place (_reclasser_en_dernier).
+    En dernière place, il a tout cotisé avant de toucher : il ne peut plus partir avec
+    l'argent des autres. Un membre déjà servi ne bouge pas (la fraude reste comptée)."""
+    try:
+        r = _reclasser_en_dernier(conn, membre["id"], tontine_id)
+        conn.commit()                          # libère le verrou d'ordre dans tous les cas
+    except Exception as e:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        log.error(f"❌ reclassement du fraudeur {membre['id']} : {e}")
+        return None
+    if not r.get("ok"):
+        return None
+    log_audit("FRAUDE_RECU_AUTRUI_RECLASSE",
+              f"Membre:{membre['id']} | {preuve} | position {r['position_avant']}→{r['position_apres']} "
+              f"| bouffage {r['date_apres']}", wa)
+    nouvelle = f"{r['date_apres']:%d/%m}" if r.get("date_apres") else "à confirmer par l'admin"
+    wa_prive(wa,
+        f"⚠️ *Reçu refusé*\n\n"
+        f"Ce reçu a déjà été utilisé par un autre membre.\n"
+        f"Votre tour est déplacé en fin de liste : nouvelle date de bouffage *{nouvelle}*.\n\n"
+        f"_TontineBot Pro — BADF Ltd_")
+    t = fetchone(conn, "SELECT nom FROM tontines WHERE id=%s", (tontine_id,))
+    admin = fetchone(conn, "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s LIMIT 1", (tontine_id,))
+    if admin:
+        wa_prive(admin["whatsapp"],
+            f"🚨 *REÇU D'UN AUTRE MEMBRE — {(t or {}).get('nom', '')}*\n\n"
+            f"Membre : *{membre['nom_complet']}*\n"
+            f"{preuve}.\n"
+            f"Son tour passe en fin de liste : position {r['position_avant']} → {r['position_apres']}, "
+            f"nouvelle date *{nouvelle}*. Les membres qui le suivaient avancent d'un tour.\n\n"
+            f"_TontineBot Pro — BADF Ltd_")
+    return r
+
+
 def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                                           caption: str, group_id: str = "", reprise: bool = False):
     """
@@ -516,6 +569,13 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
             log_audit("SCREENSHOT_RECYCLE",
                       f"Membre:{membre['id']} Hash:{img_hash[:16]}", wa)
             incrementer_tentatives_fraude(membre["id"], "Screenshot recyclé")
+            # Le reçu d'un AUTRE membre : fraude quasi certaine → fin de liste.
+            # Son propre reçu renvoyé n'est jamais une raison de le déplacer.
+            proprio = fetchone(conn, "SELECT membre_id FROM screenshots_hash WHERE hash=%s", (img_hash,))
+            if proprio and proprio["membre_id"] and proprio["membre_id"] != membre["id"]:
+                tid_fraude = _tontine_du_message(conn, membre["id"], group_id)
+                if tid_fraude:
+                    _reclasser_fraudeur(conn, membre, tid_fraude, wa, "Capture d'écran déjà envoyée par un autre membre")
             return
 
         # Couche 2 — perceptual hash (dHash), signal SOUPLE : détecte le recyclage
@@ -602,6 +662,12 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                         f"Référence de transaction *{ref_norm}* déjà utilisée — "
                         f"reçu recyclé rejeté automatiquement.\n\n"
                         f"_TontineBot Pro — BADF Ltd_")
+                proprio = fetchone(conn, """SELECT membre_id FROM references_transaction
+                                            WHERE tontine_id=%s AND reference_norm=%s""",
+                                   (adhesion["tontine_id"], ref_norm))
+                if proprio and proprio["membre_id"] and proprio["membre_id"] != membre["id"]:
+                    _reclasser_fraudeur(conn, membre, adhesion["tontine_id"], wa,
+                                        f"Référence de transaction {ref_norm} déjà utilisée par un autre membre")
                 return
 
             # Vérification montant : comparaison avec montant attendu
