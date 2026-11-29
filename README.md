@@ -128,18 +128,20 @@ Raw internal weights (sum = 145) are normalized to 100 at the end of scoring —
 
 | Feature | Raw weight | Normalized /100 | Signal Measured |
 |---------|-----------|------------------|----------------|
-| Historical regularity | 25 | 17 | Coefficient of variation of contribution intervals |
+| Historical regularity | 25 | 17 | Coefficient of variation of submission intervals over 60 days, 26 weeks or 12 months by frequency; fewer than 5 intervals scores 0 (no evidence is not risk) |
 | Recent trend | 20 | 14 | Ratio contributions 0–30d vs 30–60d |
-| Inverted trust score | 15 | 10 | `score_confiance` 0–100 → risk |
+| Inverted trust score | 15 | 10 | `score_confiance` 0–100 → risk, excluding the Trust Graph's own penalties |
 | Outstanding debt | 15 | 10 | IRA debt ratio / estimated monthly capacity |
 | Engagement depth | 10 | 7 | Seniority + number of active tontines |
-| Payment velocity | 10 | 7 | Average delay after `heure_ouverture` |
+| Late payments | 10 | 7 | Share of the last 10 submissions sent after the deadline plus the IRA grace |
 | Weak signals | 5 | 4 | Past suspensions + fraud attempts |
 | Post-cashout behavior | 20 | 14 | Continued contributing after receiving cashout? |
-| Trust score drop | 10 | 7 | Drop >25 pts over 30 rolling days |
-| Cycle position | 15 | 10 | Late position in rotation = higher flight risk (structural, non-manipulable) |
+| Trust score drop | 10 | 7 | Drop >25 pts over 30 rolling days, real events only |
+| Gain to flee | 15 | 10 | Contributions still owed after his turn minus his caution, over the pot: highest for the first to cash out, zero for the last |
 
 **Risk levels:** 🟢 0–30 Green · 🟡 31–55 Yellow · 🟠 56–75 Orange · 🔴 76–100 Red → admin alerted with full evidence, no automatic block
+
+The score itself is confidential. Admins see the colour, dated verifiable facts, the money at stake and the flight rate observed among members who had the same signals (same 10-point band, same model version, at least 20 known outcomes, Wilson 95 % interval), otherwise "not yet measurable". Turns where someone intervened are left out of that rate.
 
 ---
 

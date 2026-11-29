@@ -17,7 +17,7 @@ from katechon.core.etat import _sessions_owner
 from katechon.finance.paiement import rapport_dettes_badf_admin
 from katechon.core.socle import _est_jour_cotisation, est_owner
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_owner, wa_prive
-from katechon.finance.trust_graph import VERSION_MODELE, bilan_trust_graph
+from katechon.finance.trust_graph import VERSION_MODELE, bilan_trust_graph, calibrage_par_tranche
 
 
 def _owner_trust_stats() -> str:
@@ -38,6 +38,16 @@ def _owner_trust_stats() -> str:
             pr = "—" if b["precision"] is None else f"{b['precision']:.0%}"
             rp = "—" if b["rappel"] is None else f"{b['rappel']:.0%}"
             lignes.append(f"  Précision (orange+rouge) : {pr} | Rappel : {rp}")
+        # Calibrage : la base du pourcentage montré aux admins, tranche par tranche.
+        lignes.append(f"\n*Calibrage {VERSION_MODELE}* (fuites constatées par tranche de score)")
+        tranches = calibrage_par_tranche(conn)
+        for r in tranches:
+            pct = f"{round(100 * r['fuites'] / r['connues'])} %" if r["connues"] else "—"
+            lignes.append(f"  {r['tranche']}-{r['tranche'] + 9} : {r['notes']} noté(s) | "
+                          f"{r['connues']} issue(s) | {r['fuites']} fuite(s) | {pct} | "
+                          f"{r['ecartes']} écarté(s) après intervention")
+        if not tranches:
+            lignes.append("  (aucun tour noté avant bouffage)")
         return "\n".join(lignes)
     finally:
         release_conn(conn)

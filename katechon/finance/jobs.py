@@ -41,7 +41,7 @@ from katechon.core.socle import (
 )
 from katechon.finance.paiement import _get_retardataires, declencher_bouffage_manuel
 from katechon.finance.trust_graph import (_update_score_confiance, calculer_score_risque_fugue,
-                                          enregistrer_issue, journaliser_score, texte_bilan, texte_faits,
+                                          enregistrer_issue, journaliser_score, probabilite_mesuree, texte_faits,
                                           argent_en_jeu, texte_argent)
 from katechon.messaging.messages import MSG_DISSUASION
 from katechon.messaging.whatsapp import (
@@ -435,10 +435,9 @@ def notifier_prochain_bouffage():
             wa_admins_tontine(t["id"],
                 f"{emoji_tg} *ALERTE TRUST GRAPH — BOUFFAGE IMMINENT — {t['nom']}*\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                f"Bénéficiaire : *{passage['nom_complet']}*\n"
-                f"Score fugue  : *{score_trust['score']}/100* {emoji_tg}\n\n"
+                f"Bénéficiaire : *{passage['nom_complet']}* {emoji_tg}\n\n"
                 f"{texte_faits(score_trust.get('faits'), score_trust['signaux'], '  ')}\n"
-                f"📊 _{texte_bilan(conn, score_trust['niveau'], score_trust['score'])}_\n"
+                f"📊 _{probabilite_mesuree(conn, score_trust['score'])}_\n"
                 f"{texte_argent(argent_en_jeu(conn, t['id'], passage['id']))}\n"
                 f"Le bouffage se déclenche normalement : il est déjà trop tard pour le retenir "
                 f"(les décisions DERNIER / BLOQUER se prennent sur l'alerte de 05:33).\n\n"
