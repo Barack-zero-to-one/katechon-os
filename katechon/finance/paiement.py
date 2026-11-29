@@ -40,7 +40,7 @@ from katechon.finance.trust_graph import enregistrer_issue
 __all__ = ["cotisations_manquantes_du_cycle", "hash_screenshot", "screenshot_deja_utilise", "enregistrer_screenshot",
     "reference_deja_utilisee", "enregistrer_reference", "screenshot_near_duplicate",
     "MontantAberrantError", "enregistrer_cotisation_manuelle", "_incrementer_slip_cycle",
-    "_reclasser_en_dernier", "confirmer_cotisation", "rejeter_cotisation",
+    "_reclasser_en_dernier", "_deplacer_dans_liste", "confirmer_cotisation", "rejeter_cotisation",
     "declencher_bouffage_manuel", "traiter_reponse_numero_bouffage", "_solder_versement",
     "confirmer_bouffage_vire", "_rapport_ponctualite_cycle", "_verifier_fin_cycle",
     "demarrer_nouveau_cycle", "cloturer_tontine", "rapport_dettes_badf_admin",
@@ -292,51 +292,75 @@ def _incrementer_slip_cycle(conn, membre_id: int, tontine_id: int, cycle: int) -
     return slips_apres - 1
 
 
+def _deplacer_dans_liste(conn, passage_id: int, nouvel_ordre: int) -> dict:
+    """
+    Déplace un tour vers la place `nouvel_ordre` de son cycle. CHAQUE PLACE GARDE SA
+    DATE : les tours situés entre l'ancienne et la nouvelle place glissent d'une place
+    et prennent la date de leur nouvelle place ; le tour déplacé prend la date de la
+    sienne. Le job de bouffage paie selon la date : sans ça, un membre « reclassé en
+    dernier » était quand même payé à son ancienne date.
+
+    Seuls les tours En_attente bougent : un tour déjà servi (Notifie, Paye, Intercepte,
+    Cede) garde sa place et sa date. À appeler sous verrou_ordre_tontine ; l'appelant
+    commit. Retourne {"ok": False} si le tour ne peut pas bouger, sinon
+    {"ok", "position_avant", "position_apres", "date_avant", "date_apres",
+     "deplaces": [(membre_id, ancienne_date, nouvelle_date), ...]}.
+    """
+    p = fetchone(conn, """SELECT id, tontine_id, cycle, ordre, date_bouffage, statut
+                          FROM liste_passage WHERE id=%s""", (passage_id,))
+    if not p or p["statut"] != "En_attente":
+        return {"ok": False}
+    bas, haut = sorted((p["ordre"], int(nouvel_ordre)))
+    places = fetchall(conn, """
+        SELECT id, membre_id, ordre, date_bouffage FROM liste_passage
+        WHERE tontine_id=%s AND cycle=%s AND ordre BETWEEN %s AND %s AND statut='En_attente'
+        ORDER BY ordre
+    """, (p["tontine_id"], p["cycle"], bas, haut))
+    if len(places) < 2:
+        return {"ok": False}                     # personne avec qui échanger : rien ne bouge
+    deplace = next(x for x in places if x["id"] == p["id"])
+    autres  = [x for x in places if x["id"] != p["id"]]
+    # Vers l'arrière : il prend la dernière place de la plage ; vers l'avant : la première.
+    nouvel_ordre_rangs = autres + [deplace] if nouvel_ordre > p["ordre"] else [deplace] + autres
+    # Places libérées vers des valeurs négatives uniques, puis attribution finale.
+    for x in places:
+        q(conn, "UPDATE liste_passage SET ordre=%s WHERE id=%s", (-x["id"], x["id"]))
+    deplaces = []
+    for place, ligne in zip(places, nouvel_ordre_rangs):
+        q(conn, "UPDATE liste_passage SET ordre=%s, date_bouffage=%s WHERE id=%s",
+          (place["ordre"], place["date_bouffage"], ligne["id"]))
+        if ligne["date_bouffage"] != place["date_bouffage"]:
+            deplaces.append((ligne["membre_id"], ligne["date_bouffage"], place["date_bouffage"]))
+    arrivee = places[nouvel_ordre_rangs.index(deplace)]
+    return {"ok": True, "position_avant": p["ordre"], "position_apres": arrivee["ordre"],
+            "date_avant": p["date_bouffage"], "date_apres": arrivee["date_bouffage"],
+            "deplaces": deplaces}
+
+
 def _reclasser_en_dernier(conn, membre_id: int, tontine_id: int) -> dict:
     """
-    Paiement après heure_limite → déplace le membre en dernière position
-    dans liste_passage (cycle actif, statut En_attente ou Notifie).
-    Retourne {"ok": True, "position_avant": N, "position_apres": M}
-    ou {"ok": False} si déjà dernier / déjà bouffé.
+    Paiement après heure_limite (2e retard du cycle) → le membre passe à la dernière
+    place encore à servir de son cycle, et prend la date de cette place ; les membres
+    qui le suivaient avancent d'un tour (voir _deplacer_dans_liste).
+    Retourne le dict de _deplacer_dans_liste, ou {"ok": False} si déjà dernier ou déjà servi.
     """
     # FORTERESSE : sérialise toute mutation d'ordre de cette tontine (tenu au commit)
     verrou_ordre_tontine(conn, tontine_id)
 
     passage = fetchone(conn, """
         SELECT id, ordre, cycle FROM liste_passage
-        WHERE membre_id=%s AND tontine_id=%s
-          AND statut IN ('En_attente','Notifie')
+        WHERE membre_id=%s AND tontine_id=%s AND statut='En_attente'
         ORDER BY cycle DESC LIMIT 1
     """, (membre_id, tontine_id))
-
     if not passage:
         return {"ok": False}
 
-    cycle        = passage["cycle"]
-    ordre_actuel = passage["ordre"]
-
-    max_row = fetchone(conn,
-        "SELECT MAX(ordre) AS max_ordre FROM liste_passage WHERE tontine_id=%s AND cycle=%s",
-        (tontine_id, cycle))
-    max_ordre = (max_row["max_ordre"] or ordre_actuel) if max_row else ordre_actuel
-
-    if ordre_actuel >= max_ordre:
+    dernier = fetchone(conn, """SELECT MAX(ordre) AS o FROM liste_passage
+                                WHERE tontine_id=%s AND cycle=%s AND statut='En_attente'""",
+                       (tontine_id, passage["cycle"]))
+    if not dernier or dernier["o"] is None or passage["ordre"] >= dernier["o"]:
         return {"ok": False}  # déjà dernier
-
-    # Sortir d'abord le membre vers une position sentinelle (-1) pour libérer son slot :
-    # sans ça, le décalage `ordre-1` collisionne sur UNIQUE(tontine,cycle,ordre) tant que
-    # le membre occupe encore ordre_actuel (doublon transitoire = UniqueViolation).
-    q(conn, "UPDATE liste_passage SET ordre=-1 WHERE id=%s", (passage["id"],))
-
-    # Décaler les membres entre l'ancienne position+1 et la dernière de -1 (slot libéré)
-    q(conn, """
-        UPDATE liste_passage SET ordre = ordre - 1
-        WHERE tontine_id=%s AND cycle=%s AND ordre > %s AND ordre <= %s
-    """, (tontine_id, cycle, ordre_actuel, max_ordre))
-
-    # Mettre le membre en dernière position (slot max_ordre désormais vacant)
-    q(conn, "UPDATE liste_passage SET ordre=%s WHERE id=%s", (max_ordre, passage["id"]))
-    return {"ok": True, "position_avant": ordre_actuel, "position_apres": max_ordre}
+    return _deplacer_dans_liste(conn, passage["id"], dernier["o"])
 
 
 def confirmer_cotisation(conn, cotis_id: int, admin_wa: str) -> dict:
@@ -505,7 +529,9 @@ def confirmer_cotisation(conn, cotis_id: int, admin_wa: str) -> dict:
                 if reclasse["ok"]:
                     msg_retard += (
                         f"• Reclassement : *position {reclasse['position_avant']}*"
-                        f" → *position {reclasse['position_apres']}*\n"
+                        f" → *position {reclasse['position_apres']}*"
+                        + (f" — nouvelle date de bouffage : *{reclasse['date_apres']:%d/%m}*"
+                           if reclasse.get("date_apres") else "") + "\n"
                     )
                 msg_retard += (
                     f"\n💡 Payez avant *{h_lim}* pour éviter ces pénalités.\n\n"

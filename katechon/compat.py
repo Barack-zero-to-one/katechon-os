@@ -152,7 +152,7 @@ from katechon.core.schema import init_db   # Schéma PostgreSQL : tables, migrat
 from katechon.finance.paiement import (   # katechon/finance/paiement.py
     hash_screenshot, screenshot_deja_utilise, enregistrer_screenshot, reference_deja_utilisee,
     enregistrer_reference, screenshot_near_duplicate, MontantAberrantError,
-    enregistrer_cotisation_manuelle, _incrementer_slip_cycle, _reclasser_en_dernier,
+    enregistrer_cotisation_manuelle, _incrementer_slip_cycle, _reclasser_en_dernier, _deplacer_dans_liste,
     confirmer_cotisation, rejeter_cotisation, declencher_bouffage_manuel,
     traiter_reponse_numero_bouffage, _solder_versement, confirmer_bouffage_vire,
     _rapport_ponctualite_cycle, _verifier_fin_cycle, demarrer_nouveau_cycle, cloturer_tontine,
