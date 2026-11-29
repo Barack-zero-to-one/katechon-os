@@ -144,6 +144,44 @@ def _envoyer_config_dm_admins(admins_list: list, group_id: str, nom_groupe: str,
     return sent
 
 
+def _liaison_par_nom_autorisee(conn, tontine: dict, group_id: str) -> bool:
+    """Une tontine trouvée par son nom ne se relie à ce groupe que si elle n'a encore
+    aucun groupe ET qu'un admin réel du groupe WhatsApp (getGroupData) est admin de
+    cette tontine ou le owner. API des admins en échec : refus, jamais de liaison
+    silencieuse."""
+    if (tontine.get("whatsapp_groupe") or "").strip():
+        return False
+    admins_wa, _ = _greenapi_get_group_admins(group_id)
+    if not admins_wa:
+        return False
+    autorises = {normaliser_numero(r["whatsapp"]) for r in fetchall(conn,
+                 "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s", (tontine["id"],))}
+    autorises.add(normaliser_numero(OWNER_WA))
+    autorises.discard(None)
+    autorises.discard("")
+    return any(normaliser_numero(num) in autorises for num, _ in admins_wa)
+
+
+def _refuser_liaison_groupe(tontine: dict, group_id: str, group_name: str):
+    """Rien ne change ; rien n'est dit dans le groupe intrus ; le owner et les admins de
+    la vraie tontine sont prévenus ; audit GROUPE_LIAISON_REFUSEE."""
+    log.warning(f"Liaison refusée : groupe {group_id} ({group_name!r}) -> tontine {tontine['id']}")
+    log_audit("GROUPE_LIAISON_REFUSEE",
+              f"Groupe:{group_id} Nom:{group_name[:60]} Tontine:{tontine['id']}")
+    texte = (f"⚠️ *TENTATIVE DE LIAISON REFUSÉE — {tontine['nom']}*\n\n"
+             f"Un autre groupe WhatsApp portant le nom de votre tontine a ajouté le bot et a "
+             f"tenté de s'y lier. Ses membres ne sont pas inscrits : rien n'a changé.\n"
+             f"Groupe : {group_id}\n\n_TontineBot Pro - BADF Ltd_")
+    wa_owner(texte)
+    conn = get_conn()
+    try:
+        admins = fetchall(conn, "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s", (tontine["id"],))
+    finally:
+        release_conn(conn)
+    for a in admins:
+        wa_prive(a["whatsapp"], texte)
+
+
 def _bot_ajoute_groupe(group_id: str, group_name: str, participants: list = []):
     """
     Bot ajouté dans un groupe WhatsApp.
@@ -159,13 +197,21 @@ def _bot_ajoute_groupe(group_id: str, group_name: str, participants: list = []):
         (group_id,))
 
     if not tontine and group_name:
-        tontine = fetchone(conn,
+        homonyme = fetchone(conn,
             "SELECT * FROM tontines WHERE LOWER(nom)=LOWER(%s) AND statut='Active'",
             (group_name.strip(),))
-        if tontine:
+        if homonyme:
+            # Liaison par nom : jamais une tontine qui a déjà son groupe, et seulement si un
+            # admin réel du groupe WhatsApp est admin de cette tontine (ou le owner). Sinon,
+            # n'importe qui pourrait nommer un groupe comme une tontine en cours et la détourner.
+            if not _liaison_par_nom_autorisee(conn, homonyme, group_id):
+                release_conn(conn)
+                _refuser_liaison_groupe(homonyme, group_id, group_name)
+                return
             q(conn, "UPDATE tontines SET whatsapp_groupe=%s WHERE id=%s",
-              (group_id, tontine["id"]))
+              (group_id, homonyme["id"]))
             conn.commit()
+            tontine = homonyme
             log.info(f"Groupe '{group_name}' associe a tontine '{tontine['nom']}'")
 
     # Nombre de tontines actives dans le réseau
@@ -404,7 +450,7 @@ def traiter_config_tontine(wa: str, texte: str) -> Optional[str]:
 
     if etape == "collecte":
         num = normaliser_numero(texte)
-        if not num or len(num) < 12:
+        if not num or len(num) < 12 or num.startswith("tg:"):   # un id Telegram n'est pas un numéro MoMo
             return "Numero invalide. Format : *+237690123456*"
 
         with _sessions_lock:

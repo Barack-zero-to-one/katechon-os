@@ -15,6 +15,48 @@ __all__ = ["_pretraiter_screenshot_whatsapp", "_lire_pdf_switchn", "lire_screens
 
 log = logging.getLogger("BarackCorp")   # même logger que le bot : sortie inchangée
 
+# Bornes d'un reçu : une capture de téléphone, même longue (défilement), fait
+# 1 080 × 20 000 px au plus. Au-delà, l'image est refusée AVANT tout décodage, et
+# l'agrandissement pour l'OCR ne dépasse jamais IMAGE_MAX_PIXELS. Sans ces bornes,
+# une image de 1 × 3 000 px (quelques centaines d'octets) devenait ~6 Go en mémoire.
+IMAGE_MAX_COTE = 16_000
+IMAGE_MAX_PIXELS = 25_000_000
+PDF_MAX_PAGES = 3            # un reçu SwitchN tient sur une page
+PDF_MAX_CARACTERES = 20_000
+
+
+def _dimensions_image(image_bytes: bytes):
+    """(largeur, hauteur) lues dans l'en-tête, sans décoder les pixels, ou None si les
+    octets ne sont pas une image lisible."""
+    import io as _io
+
+    from PIL import Image
+    try:
+        with Image.open(_io.BytesIO(image_bytes)) as im:
+            return im.size
+    except (OSError, ValueError, Image.DecompressionBombError):   # illisible, ou bombe déclarée
+        return None
+
+
+def _image_hors_bornes(image_bytes: bytes, illisible_refusee: bool = True):
+    """Raison du refus, ou None si l'image respecte les bornes. Une image dont l'en-tête
+    est illisible est refusée, sauf `illisible_refusee=False` (le prétraitement laisse
+    alors PIL lever son erreur habituelle)."""
+    dims = _dimensions_image(image_bytes)
+    if not dims:
+        return "image illisible" if illisible_refusee else None
+    w, h = dims
+    if w <= 0 or h <= 0 or max(w, h) > IMAGE_MAX_COTE or w * h > IMAGE_MAX_PIXELS:
+        return f"image hors bornes ({w}x{h})"
+    return None
+
+
+def _facteur_agrandissement(w: int, h: int) -> float:
+    """Vise 1 400 px de large, sans jamais dépasser IMAGE_MAX_PIXELS au total."""
+    if w <= 0 or h <= 0 or w >= 1400:
+        return 1.0
+    return max(1.0, min(1400.0 / w, (IMAGE_MAX_PIXELS / (w * h)) ** 0.5))
+
 
 def _pretraiter_screenshot_whatsapp(image_bytes: bytes):
     """
@@ -27,6 +69,11 @@ def _pretraiter_screenshot_whatsapp(image_bytes: bytes):
     from PIL import Image
     import io
 
+    # 0. Bornes lues dans l'en-tête, avant tout décodage
+    raison = _image_hors_bornes(image_bytes, illisible_refusee=False)
+    if raison:
+        raise ValueError(raison)
+
     # 1. Décoder les bytes → tableau BGR OpenCV
     arr = np.frombuffer(image_bytes, np.uint8)
     img_cv = cv2.imdecode(arr, cv2.IMREAD_COLOR)
@@ -34,8 +81,8 @@ def _pretraiter_screenshot_whatsapp(image_bytes: bytes):
         # Fallback PIL si format non supporté par OpenCV
         pil = Image.open(io.BytesIO(image_bytes)).convert("L")
         w, h = pil.size
-        if w < 1400:
-            scale = 1400.0 / w
+        scale = _facteur_agrandissement(w, h)
+        if scale > 1.0:
             pil = pil.resize((int(w * scale), int(h * scale)), Image.LANCZOS)
         return pil
 
@@ -50,9 +97,10 @@ def _pretraiter_screenshot_whatsapp(image_bytes: bytes):
         gray = cv2.bitwise_not(gray)
 
     # 4. Agrandir pour les petits textes (cible : 1400 px de large minimum)
+    #    (plafonné : ×4 et IMAGE_MAX_PIXELS au plus)
     h_cv, w_cv = gray.shape
-    if w_cv < 1400:
-        scale = 1400.0 / w_cv
+    scale = _facteur_agrandissement(w_cv, h_cv)
+    if scale > 1.0:
         gray = cv2.resize(gray, None, fx=scale, fy=scale,
                           interpolation=cv2.INTER_CUBIC)
 
@@ -98,15 +146,18 @@ def _lire_pdf_switchn(pdf_bytes: bytes) -> dict:
     try:
         import pdfplumber, io as _io
         with pdfplumber.open(_io.BytesIO(pdf_bytes)) as pdf:
-            texte_brut = "\n".join(p.extract_text() or "" for p in pdf.pages)
+            # Pages et texte bornés : un reçu tient sur une page.
+            texte_brut = "\n".join(p.extract_text() or "" for p in pdf.pages[:PDF_MAX_PAGES])
+        texte_brut = texte_brut[:PDF_MAX_CARACTERES]
         result["brut"] = texte_brut[:300]
         texte = texte_brut.upper()
 
         # Montant : MONTANT TRANSFÉRÉ (ce que le bénéficiaire reçoit = montant cotisation)
-        # Format PDF : "1,000 FCFA" (virgule comme séparateur de milliers)
-        m_mt = re.search(r"MONTANT\s+TRANSF[EÉ]R[EÉ]\s+([\d,\s]+)\s*FCFA", texte)
+        # Format PDF : "1,000 FCFA" ou "5 000 FCFA". Chaque séparateur est suivi d'un
+        # chiffre : aucun recouvrement des espaces, donc aucun rattrapage catastrophique.
+        m_mt = re.search(r"MONTANT\s+TRANSF[EÉ]R[EÉ]\s+(\d[\d,]*(?:[ \t]\d[\d,]*)*)\s*FCFA", texte)
         if not m_mt:
-            m_mt = re.search(r"MONTANT\s+PAY[EÉ]\s+([\d,\s]+)\s*FCFA", texte)
+            m_mt = re.search(r"MONTANT\s+PAY[EÉ]\s+(\d[\d,]*(?:[ \t]\d[\d,]*)*)\s*FCFA", texte)
         if m_mt:
             val_str = re.sub(r"[^\d]", "", m_mt.group(1))
             try:
@@ -166,6 +217,12 @@ def lire_screenshot_mobile_money(image_bytes: bytes) -> dict:
     # Dispatch PDF SwitchN — magic bytes %PDF
     if image_bytes[:4] == b'%PDF':
         return _lire_pdf_switchn(image_bytes)
+
+    # Bornes lues dans l'en-tête, avant tout décodage ni OCR
+    raison = _image_hors_bornes(image_bytes)
+    if raison:
+        log.warning(f"⚠️ Reçu refusé : {raison}")
+        return {"ok": False, "raison": raison}
 
     try:
         import pytesseract

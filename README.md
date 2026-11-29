@@ -120,6 +120,21 @@ WhatsApp is strictly our Trojan horse for hyper-viral, friction-free distributio
 
 ---
 
+## Operations — Configuration and Monitoring
+
+All configuration lives in one file, `ENV`, at the repo root. It is gitignored and never committed; `DEMARRAGE.bat` loads it before starting the watchdog. Every feature below is off until its flag is set to `1`, so an `ENV` without these lines runs the bot exactly as before.
+
+| Variable | Purpose |
+|----------|---------|
+| `KATECHON_HEALTHCHECK` | `1` turns on the dead man's switch |
+| `HEALTHCHECK_PING_URL` | Healthchecks.io ping URL, pinged after every healthy 60 s cycle and with `/fail` on a clean shutdown; set the check to a 1 min period and a 5 min grace |
+| `KATECHON_GITHUB_ISSUES` | `1` turns errors that `@healed` and the money paths give up on into GitHub issues: one per fingerprint (type, file, line), then `+N occurrence(s)` comments; secrets, phone numbers and amounts are masked |
+| `GITHUB_TOKEN` | Fine-grained token limited to this repository, Issues read and write only |
+| `GITHUB_REPO` | `owner/name` of the repository that receives the issues |
+| `KATECHON_DLQ` | `1` records failed money operations in `logs/dead_letter.jsonl`, moved into the `dead_letter_queue` table on the next healthy cycle |
+
+---
+
 ## Trust Graph — Behavioral Credit Model
 
 Risk score 0–100 for post-cashout default prediction. Detection **7 days before the event**.
@@ -128,18 +143,94 @@ Raw internal weights (sum = 145) are normalized to 100 at the end of scoring —
 
 | Feature | Raw weight | Normalized /100 | Signal Measured |
 |---------|-----------|------------------|----------------|
-| Historical regularity | 25 | 17 | Coefficient of variation of contribution intervals |
+| Historical regularity | 25 | 17 | Coefficient of variation of submission intervals over 60 days, 26 weeks or 12 months by frequency; fewer than 5 intervals scores 0 (no evidence is not risk) |
 | Recent trend | 20 | 14 | Ratio contributions 0–30d vs 30–60d |
-| Inverted trust score | 15 | 10 | `score_confiance` 0–100 → risk |
+| Inverted trust score | 15 | 10 | `score_confiance` 0–100 → risk, excluding the Trust Graph's own penalties |
 | Outstanding debt | 15 | 10 | IRA debt ratio / estimated monthly capacity |
 | Engagement depth | 10 | 7 | Seniority + number of active tontines |
-| Payment velocity | 10 | 7 | Average delay after `heure_ouverture` |
+| Late payments | 10 | 7 | Share of the last 10 submissions sent after the deadline plus the IRA grace |
 | Weak signals | 5 | 4 | Past suspensions + fraud attempts |
 | Post-cashout behavior | 20 | 14 | Continued contributing after receiving cashout? |
-| Trust score drop | 10 | 7 | Drop >25 pts over 30 rolling days |
-| Cycle position | 15 | 10 | Late position in rotation = higher flight risk (structural, non-manipulable) |
+| Trust score drop | 10 | 7 | Drop >25 pts over 30 rolling days, real events only |
+| Gain to flee | 15 | 10 | Contributions still owed after his turn minus his caution, over the pot: highest for the first to cash out, zero for the last |
 
 **Risk levels:** 🟢 0–30 Green · 🟡 31–55 Yellow · 🟠 56–75 Orange · 🔴 76–100 Red → admin alerted with full evidence, no automatic block
+
+The score itself is confidential. Admins see the colour, dated verifiable facts, the money at stake and the flight rate observed among members who had the same signals (same 10-point band, same model version, at least 20 known outcomes, Wilson 95 % interval), otherwise "not yet measurable". Turns where someone intervened are left out of that rate.
+
+---
+
+## Staging — Testing on Telegram Before Members See It
+
+Every change is played on a staging bot reached through Telegram before it is deployed to the WhatsApp members. Staging runs the same `katechon/` code as production, on a separate machine, with its own Telegram bot, its own database and its own tunnel. It never touches a real member or a real franc.
+
+### What is isolated
+
+| | Production | Staging |
+|---|---|---|
+| Machine | production PC | second PC |
+| Channel | WhatsApp (Green API) | Telegram (Bot API) |
+| Database | `barack_corp` | `barack_corp_staging` |
+| Public URL | ngrok fixed domain | its own ngrok tunnel |
+| `KATECHON_TELEGRAM` | absent | `1` |
+| Green API variables | set | absent |
+
+The bot listens on port 5000, which is hard-coded in `katechon/core/socle.py`, `watchdog.js` and `DEMARRAGE.bat`. That is why staging needs its own machine rather than a second port next to production.
+
+### Telegram variables
+
+| Variable | Purpose |
+|----------|---------|
+| `KATECHON_TELEGRAM` | `1` enables the channel and `/webhook/telegram`; without it the route answers 404 |
+| `TELEGRAM_BOT_TOKEN` | Token given by @BotFather |
+| `TELEGRAM_WEBHOOK_SECRET` | 1 to 256 characters from `A-Z a-z 0-9 _ -` only (Telegram rejects anything else); checked on every update and used to sign invitation codes |
+| `TELEGRAM_API_BASE` | Defaults to `https://api.telegram.org`; only changed by the tests |
+| `TG_ECART_PRIVE`, `TG_ECART_GROUPE`, `TG_DEBIT_GLOBAL` | Pacing, defaults 1 s per private chat, 3 s per group, 25 messages/s overall (Telegram allows about 1/s per chat, 20/min per group, 30/s overall) |
+| `OWNER_WA` / `OWNER_IDS` | Your own login on staging: `OWNER_WA=tg:<your id>`, or add it to `OWNER_IDS` |
+
+### One-time setup
+
+1. **Create the bot.** In @BotFather, send `/newbot` and keep the token. Then send `/setprivacy`, choose the bot and select *Disable*. With privacy mode on, a bot only receives commands in groups (`/liste@NomDuBot`) and would never see the payment screenshots posted there. Making the bot an admin of the group has the same effect. A change of privacy mode only applies once the bot is removed from the group and added again.
+2. **Create the database.** Create an empty `barack_corp_staging` database. `init_db()` builds the schema at the first start. Never load production data into staging: test with test tontines and your own accounts.
+3. **Write the staging `ENV`.** It is the only configuration file of this machine, gitignored like production's. Set `PG_DB=barack_corp_staging`, the three startup secrets (`FLASK_SECRET_KEY`, `DASHBOARD_TOKEN`, `HEALTH_TOKEN`, 16 characters minimum), the Telegram variables above, and your own `tg:` id as owner. Leave every `GREENAPI_*` variable out. To find your Telegram id, send any message to @userinfobot.
+4. **Open the tunnel before `DEMARRAGE.bat`.** Run `ngrok http 127.0.0.1:5000` with the staging machine's own ngrok account. `DEMARRAGE.bat` only starts ngrok when none is running, and when it does, it uses production's fixed domain; starting the staging tunnel first keeps it away from that domain. Telegram only calls webhooks on ports 443, 80, 88 or 8443, and the ngrok HTTPS URL uses 443. A free account without a fixed domain gets a new URL at each start; register the webhook again when it changes.
+5. **Register the webhook.**
+
+   ```
+   curl -s "https://api.telegram.org/bot<TOKEN>/setWebhook" \
+        -d "url=https://<staging-domain>/webhook/telegram" \
+        -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>" \
+        -d "drop_pending_updates=true" \
+        -d "max_connections=1"
+   curl -s "https://api.telegram.org/bot<TOKEN>/getWebhookInfo"
+   ```
+
+   `getWebhookInfo` must show the URL, `pending_update_count` close to 0 and no `last_error_message`. `max_connections=1` makes Telegram deliver updates one at a time, in order; the bot also handles each member's enrolment steps one at a time.
+6. **Create a test tontine and its admin.** In `psql` on `barack_corp_staging`:
+
+   ```sql
+   INSERT INTO tontines (nom, type_tontine, montant_place, capacite_max)
+   VALUES ('Staging Njangi', 'Journaliere', 1000, 10) RETURNING id;
+   INSERT INTO admins_groupe (tontine_id, whatsapp, nom, numero_collecte)
+   VALUES (<id>, 'tg:<your id>', 'Admin staging', '+2376XXXXXXXX');
+   ```
+
+   This `admins_groupe` row is what lets your account link a Telegram group to the tontine later: the bot only links a group added by an admin of that tontine or by the owner.
+
+7. **Get the invitation link.** In a shell where `TELEGRAM_WEBHOOK_SECRET` holds the staging value, `python -c "from katechon.messaging.telegram import code_invitation; print(code_invitation(<id>))"` prints the code. The link is `https://t.me/<bot username>?start=<code>`. The code is signed with `TELEGRAM_WEBHOOK_SECRET`, so changing the secret invalidates old links.
+
+### Test cycle for each change
+
+1. Pull the branch on the staging machine, make sure the staging ngrok tunnel is running, then restart through `DEMARRAGE.bat`.
+2. Play the scenarios touched by the change, among these:
+   - **Enrolment:** open the invitation link and press *Start*. The bot asks for the Mobile Money number with its operator (e.g. `MTN +2376…`), reads it back, and keeps it only after you answer `OUI`. Only then do you enter the payout calendar. Any other answer starts the number over; a closed tontine refuses the enrolment.
+   - **Payout number change:** in the member menu, option 9 changes a Telegram member's withdrawal number, with the same `OUI` confirmation. The login itself never changes.
+   - **Menu:** send `menu` in private.
+   - **Contribution:** send a payment screenshot in private or in the group, then confirm it from the admin menu.
+   - **Group:** name a Telegram group exactly like the tontine and add the bot **from the admin account** (the `tg:` id in `admins_groupe`, or the owner). A group added by anyone else is not linked, and the refusal is written to the audit log. Then send `/liste@<bot>` and `/rappel@<bot>`. If Telegram upgrades the group to a supergroup, the new id is picked up automatically.
+   - **Late payment:** pay after the deadline and check the IRA amount.
+   - **Payout:** at your turn, the stored number is applied at once and the admin receives *NUMÉRO REÇU*.
+3. When every touched scenario behaves as expected, merge the PR, then deploy to production. Production keeps `KATECHON_TELEGRAM` absent, so its members only ever see WhatsApp.
 
 ---
 

@@ -17,6 +17,40 @@ from katechon.core.etat import _sessions_owner
 from katechon.finance.paiement import rapport_dettes_badf_admin
 from katechon.core.socle import _est_jour_cotisation, est_owner
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_owner, wa_prive
+from katechon.finance.trust_graph import VERSION_MODELE, bilan_trust_graph, calibrage_par_tranche
+
+
+def _owner_trust_stats() -> str:
+    """Bilan mesuré du Trust Graph : tours notés avant bouffage, issues réelles connues,
+    précision et rappel, pour la version du modèle en service et pour toutes."""
+    conn = get_conn()
+    try:
+        lignes = ["🛡️ *TRUST GRAPH — BILAN MESURÉ*", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
+        for version in (VERSION_MODELE, None):
+            b = bilan_trust_graph(conn, version)
+            lignes.append(f"\n*Version {b['version']}* — {b['issues_connues']} issue(s) connue(s)")
+            for niveau in ("rouge", "orange", "jaune", "vert"):
+                n = b["niveaux"][niveau]
+                lignes.append(f"  {niveau:<6} : {n['notes']} noté(s) | {n['mauvaises']} mauvaise(s) | "
+                              f"{n['bonnes']} bonne(s) | {n['inconnues']} en attente | "
+                              f"décisions : {n['decision_dernier']} dernier / {n['decision_bloquer']} bloquer / "
+                              f"{n['decision_laisser']} laisser")
+            pr = "—" if b["precision"] is None else f"{b['precision']:.0%}"
+            rp = "—" if b["rappel"] is None else f"{b['rappel']:.0%}"
+            lignes.append(f"  Précision (orange+rouge) : {pr} | Rappel : {rp}")
+        # Calibrage : la base du pourcentage montré aux admins, tranche par tranche.
+        lignes.append(f"\n*Calibrage {VERSION_MODELE}* (fuites constatées par tranche de score)")
+        tranches = calibrage_par_tranche(conn)
+        for r in tranches:
+            pct = f"{round(100 * r['fuites'] / r['connues'])} %" if r["connues"] else "—"
+            lignes.append(f"  {r['tranche']}-{r['tranche'] + 9} : {r['notes']} noté(s) | "
+                          f"{r['connues']} issue(s) | {r['fuites']} fuite(s) | {pct} | "
+                          f"{r['ecartes']} écarté(s) après intervention")
+        if not tranches:
+            lignes.append("  (aucun tour noté avant bouffage)")
+        return "\n".join(lignes)
+    finally:
+        release_conn(conn)
 
 __all__ = ["traiter_menu_owner", "_owner_menu_principal", "_bloc_ira_membres",
     "_owner_rapport_jour", "_owner_rapport_semaine", "_owner_rapport_mois",
@@ -74,6 +108,10 @@ def traiter_menu_owner(wa: str, texte: str) -> str | None:
             finally:
                 release_conn(conn)
         return "⚠️ Usage : CREDIT_VERSE <tontine_id>"
+
+    # ── Commande directe TRUST_STATS : bilan mesuré du Trust Graph ───────────
+    if texte.strip().upper() == "TRUST_STATS":
+        return _owner_trust_stats()
 
     t  = texte.strip().lower()
     sess = _sessions_owner.setdefault(wa, {"etape": "hors_menu", "data": {}})
