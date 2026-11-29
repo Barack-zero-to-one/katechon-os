@@ -104,7 +104,7 @@ Phase 2 ajoute : frais sur mouvements USDC, underwriting crédit, assurance para
 5. **UNIQUE indexes partiels DB** — dédup physique niveau base de données sur membres et screenshots. Python ne peut pas contourner ça.
 6. **Rate limiting** — 10 messages / 60 secondes par numéro → audit log + drop silencieux.
 7. **MontantAberrantError** — écart > 50% → refus catégorique. 15–50% → commande FORCE obligatoire.
-8. **SSRF whitelist** — seuls whatsapp.net / fbcdn.net / cdninstagram.com sont autorisés, toute autre URL rejetée.
+8. **SSRF whitelist** — médias WhatsApp : seuls les hôtes de `DOMAINES_MEDIA_OK` (green-api.com, sms.by, whatsapp.net, frontière de label vérifiée) en https ; médias Telegram : uniquement l'hôte de l'API Bot (api.telegram.org), chemin `getFile` contrôlé. Sans redirection, taille plafonnée, toute autre URL rejetée.
 9. **Déduplication screenshots** — vérification hash avant OCR, empêche la preuve de paiement recyclée.
 10. **Onboarding zéro-friction** — inscription au prénom seul, accès menu instantané, zéro friction documentaire.
 11. **Auto-ban (×3 fraude)** — 3 tentatives de fraude confirmées → bannissement automatique réseau + `blackliste=1` en DB.
@@ -142,7 +142,7 @@ Phase 2 ajoute : frais sur mouvements USDC, underwriting crédit, assurance para
 ## Architecture clé
 
 - **Flask** port 5000 (threaded=True)
-- **APScheduler** BackgroundScheduler timezone Africa/Douala — 23 jobs (katechon/core/scheduler.py)
+- **APScheduler** BackgroundScheduler timezone Africa/Douala — 24 jobs (katechon/core/scheduler.py)
 - **ngrok** domaine fixe `lennox-unbiographical-jasmin.ngrok-free.app`
 - **Sessions mémoire** : `_sessions_kyc`, `_sessions_membre`, `_sessions_admin`, `_sessions_config` — durée 300s, perdues au redémarrage
 - **Pool psycopg2** ThreadedConnectionPool minconn=10 maxconn=80
@@ -162,18 +162,20 @@ Poids bruts internes (somme = 145) normalisés sur 100 en fin de calcul — `sco
 
 | Feature | Poids brut | Poids normalisé /100 | Signal |
 |---------|-----------|----------------------|--------|
-| 1. Régularité historique | 25 | 17 | Variance des intervalles de cotisation (coefficient de variation) |
-| 2. Tendance récente | 20 | 14 | Ratio cotisations 0–30j vs 30–60j |
+| 1. Régularité historique | 25 | 17 | Variance des intervalles entre les soumissions du membre (coefficient de variation) |
+| 2. Tendance récente | 20 | 14 | Ratio cotisations 0–30j vs 30–60j, ou jours de collecte manqués sur les 7 derniers jours (le plus fort) |
 | 3. Score confiance inversé | 15 | 10 | score_confiance 0–100 → risque |
-| 4. Dettes en cours | 15 | 10 | Ratio dette IRA / capacité mensuelle |
+| 4. Dettes en cours | 15 | 10 | Dette IRA due / capacité mensuelle réelle (mise × places × périodes par mois) |
 | 5. Profondeur d'engagement | 10 | 7 | Ancienneté + nb tontines actives |
-| 6. Vélocité paiement | 10 | 7 | Délai moyen après heure_ouverture |
+| 6. Vélocité paiement | 10 | 7 | Heure moyenne de soumission du membre après heure_ouverture |
 | 7. Signaux faibles | 5 | 4 | Suspensions passées + tentatives fraude |
 | 8. Comportement post-bouffage | 20 | 14 | A-t-il continué à cotiser après son dernier bouffage ? |
 | 9. Chute score confiance | 10 | 7 | Chute > 25 pts en 30 jours |
 | 10. Position dans le cycle | 15 | 10 | Position tardive dans la rotation = risque de fugue plus élevé (structurel, non manipulable) |
 
 Niveaux : 0–30 Vert / 31–55 Jaune / 56–75 Orange / 76–100 Rouge → bouffage retardé.
+
+Les heures de paiement sont celles où le membre soumet sa preuve, jamais celle de la confirmation par l'admin. Règle plancher « glissement avant bouffage » : un membre dont le bouffage tombe dans les 7 jours et qui a payé moins de la moitié de ses jours de collecte des 7 derniers jours est au moins Orange (alerte admin, aucun blocage).
 
 ---
 
