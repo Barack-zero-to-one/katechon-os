@@ -19,6 +19,7 @@ from katechon.security import screenshot_integrity as si
 from katechon.core.audit import log_audit
 from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn, verrou_ordre_tontine
 from katechon.core.health import healed
+from katechon.core.signalement import signaler_erreur
 from katechon.core.socle import (
     FRAIS_FMP,
     HEURE_LIMITE_DEF,
@@ -545,6 +546,9 @@ def confirmer_cotisation(conn, cotis_id: int, admin_wa: str) -> dict:
                       f"Tontine#{cotis['tontine_id']} | Soumis:{soumis_local.strftime('%H:%M')} > {h_lim}+5min")
     except Exception as _re:
         log.warning(f"⚠️ Reclassement retard non bloquant : {_re}")
+        signaler_erreur(_re, "confirmer_cotisation", financier=True,   # IRA ou retard non enregistré
+                        contexte={"cotis_id": cotis_id, "membre_id": cotis["membre_id"],
+                                  "tontine_id": cotis["tontine_id"]})
 
     _verifier_credit_comm(conn, cotis["tontine_id"])
     log_audit("COTISATION_CONFIRMEE",
@@ -665,6 +669,11 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
         "SELECT nom_complet, whatsapp FROM membres WHERE id=%s", (membre_id,))
     tontine = fetchone(conn,
         "SELECT nom FROM tontines WHERE id=%s", (tontine_id,))
+    # Numéro de retrait déjà connu (membre Telegram, enregistré à l'inscription) :
+    # le DM ne le redemande pas, et il est appliqué juste après.
+    numero_connu = fetchone(conn, "SELECT id, nom_complet, whatsapp, numero_momo, operateur_momo "
+                                  "FROM membres WHERE id=%s AND numero_momo IS NOT NULL "
+                                  "AND operateur_momo IN ('cm.mtn', 'cm.orange')", (membre_id,))
 
     if not membre or not tontine:
         return bouffage_id
@@ -712,11 +721,16 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
         f"*I. DÉCOMPTE FINANCIER*\n\n"
         f"{decompte}"
         f"*{'II' if caution == 0 else 'III'}. INSTRUCTIONS*\n\n"   # sans retenue, pas de section II
-        f"  Envoyez votre numéro Mobile Money, précédé de l'opérateur :\n\n"
-        f"    *MTN +237690XXXXXX*\n"
-        f"  ou\n"
-        f"    *ORANGE +237699XXXXXX*\n\n"
-        f"  ⏱ Vous avez *2 heures* pour répondre.\n\n"
+        + (f"  Votre bouffage sera versé sur votre numéro enregistré :\n\n"
+           f"    *{numero_connu['numero_momo']}*\n\n"
+           f"  Vous n'avez rien à envoyer.\n\n"
+           if numero_connu else
+           f"  Envoyez votre numéro Mobile Money, précédé de l'opérateur :\n\n"
+           f"    *MTN +237690XXXXXX*\n"
+           f"  ou\n"
+           f"    *ORANGE +237699XXXXXX*\n\n"
+           f"  ⏱ Vous avez *2 heures* pour répondre.\n\n")
+        +
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"_Réf. COBAC R-2019/01 — Barack & AI Development Facilities Ltd_"
     )
@@ -734,13 +748,25 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
         f"Bénéficiaire : *{membre['nom_complet']}*\n\n"
         f"📊 *DÉCOMPTE FINANCIER :*\n"
         f"{detail}\n\n"
-        f"En attente du numéro Mobile Money...\n"
-        f"⏱ Délai : 2 heures\n\n"
+        + (f"Numéro Mobile Money déjà enregistré : *{numero_connu['numero_momo']}*.\n"
+           f"Le détail du virement suit.\n\n"
+           if numero_connu else
+           f"En attente du numéro Mobile Money...\n"
+           f"⏱ Délai : 2 heures\n\n")
+        +
         f"_TontineBot Pro — BADF Ltd_"
     )
 
     log_audit("BOUFFAGE_DECLENCHE",
               f"Membre#{membre_id} | Tontine#{tontine_id} | Net:{montant_net:,} FCFA")
+
+    # Numéro connu : appliqué tout de suite, le bouffage n'attend jamais un numéro.
+    if numero_connu:
+        mm = numero_connu
+        op = "MTN" if mm["operateur_momo"] == "cm.mtn" else "ORANGE"
+        rep = traiter_reponse_numero_bouffage(mm["whatsapp"], f"{op} {mm['numero_momo']}", mm)
+        if rep:
+            wa_prive(mm["whatsapp"], rep)
     return bouffage_id
 
 
@@ -1651,7 +1677,7 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
     }
 
 
-@healed()
+@healed(financier=True)
 def verifier_et_liberer_cautions():
     """
     Lancé quotidiennement à 9h00.

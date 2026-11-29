@@ -31,6 +31,7 @@ from katechon.core.etat import (
 )
 from katechon.core.health import _check_greenapi, _self_heal_check, _self_heal_outbox
 from katechon.core.schema import init_db
+from katechon.core.surveillance import signaler_arret
 from katechon.core.socle import (
     HEURE_BACKUP,
     NGROK_DOMAIN,
@@ -60,7 +61,7 @@ from katechon.finance.supervision import (
     zto_supervision_quotidienne,
 )
 from katechon.finance.trust_graph import alerter_risques_bouffage_imminent, lever_pauses_echues
-from katechon.messaging.whatsapp import GREENAPI_INSTANCE_ID, OWNER_WA, _expediteur, _outbox_drain
+from katechon.messaging.whatsapp import GREENAPI_INSTANCE_ID, OWNER_WA, _expediteur, _outbox_drain, vider_expediteurs
 from katechon.handlers.owner import envoyer_releve_fmp_post_bouffage, rapport_groupes_fin_journee
 
 __all__ = ["PUBLIC_URL", "detecter_url_publique", "tester_connexion_postgresql",
@@ -257,10 +258,11 @@ def _arreter_scheduler(scheduler):
 def _shutdown_bot():
     """Appelé par atexit à chaque arrêt — stoppe le scheduler (jobs en cours
     attendus, délai borné), puis ferme le pool DB."""
+    signaler_arret()   # le moniteur externe alerte sans attendre son délai de grâce
     scheduler = _demarrage["scheduler"]
     if scheduler is not None:
         _arreter_scheduler(scheduler)
-    _expediteur.vider(timeout=10)   # laisse partir les messages déjà soumis
+    vider_expediteurs(timeout=10)   # laisse partir les messages déjà soumis (WhatsApp et Telegram)
     if _demarrage.get("sessions_restaurees"):
         _sauvegarder_sessions()     # jamais avant la restauration : la sauvegarde serait écrasée à vide
     fermer_pool()
@@ -269,10 +271,11 @@ def _shutdown_bot():
     log.info("Bot arrêté proprement — pool DB fermé.")
 
 
-def demarrer(servir: bool = True, hote: str = "0.0.0.0", port: Optional[int] = None):
+def demarrer(servir: bool = True, hote: str = "127.0.0.1", port: Optional[int] = None):
     """Démarre le bot : secrets, PostgreSQL, pool, tables, sessions, URL
     publique, scheduler, arrêt propre, puis Waitress sur hote:port (PORT par
-    défaut). Retourne le scheduler ; servir=False s'arrête avant Waitress.
+    défaut). Écoute sur la boucle locale par défaut : ngrok et le watchdog s'y
+    connectent, rien d'autre n'a à joindre le bot depuis le réseau local. Retourne le scheduler ; servir=False s'arrête avant Waitress.
     L'initialisation ne s'exécute qu'une fois par processus, même sous appels
     simultanés ; un appel ultérieur avec servir=True sert quand même HTTP."""
     port = PORT if port is None else port
