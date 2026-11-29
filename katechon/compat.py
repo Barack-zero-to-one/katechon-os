@@ -246,6 +246,7 @@ from katechon.finance.trust_graph import (
     commande_admin_score_risque, commande_admin_cas_difficile,
     commande_admin_cas_resolu, lever_pauses_echues, message_pause_refusee,
     VERSION_MODELE, journaliser_score, enregistrer_issue, bilan_trust_graph, texte_bilan, texte_faits,
+    decision_admin, texte_reponse_admin, argent_en_jeu, texte_argent,
 )
 
 

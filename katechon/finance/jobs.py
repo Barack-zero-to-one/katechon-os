@@ -46,7 +46,8 @@ from katechon.core.socle import (
 from katechon.finance.paiement import (_get_retardataires, cotisations_manquantes_du_cycle,
                                       declencher_bouffage_manuel)
 from katechon.finance.trust_graph import (_update_score_confiance, calculer_score_risque_fugue,
-                                          enregistrer_issue, journaliser_score, texte_bilan, texte_faits)
+                                          enregistrer_issue, journaliser_score, texte_bilan, texte_faits,
+                                          argent_en_jeu, texte_argent)
 from katechon.messaging.messages import MSG_DISSUASION
 from katechon.messaging.whatsapp import (
     _wa_send_groupe,
@@ -510,9 +511,10 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
     # Relu sous verrou (tenu jusqu'au commit 'Notifie' ou au blocage) : un ANNULER_ACCORD,
     # une cession ou une nouvelle liste survenus depuis la lecture l'emportent.
     actuel = fetchone(conn, """SELECT statut, bloque_suspect, membre_id, debloque_le,
-                                      debloque_pour, bouffage_complet
+                                      debloque_pour, bouffage_complet, bloque_admin_le
                                FROM liste_passage WHERE id=%s FOR UPDATE""", (passage["id"],))
-    cles = ("statut", "bloque_suspect", "membre_id", "debloque_le", "debloque_pour", "bouffage_complet")
+    cles = ("statut", "bloque_suspect", "membre_id", "debloque_le", "debloque_pour", "bouffage_complet",
+            "bloque_admin_le")
     if not actuel or any(actuel[k] != passage.get(k) for k in cles):
         conn.rollback()
         if not rattrapage:
@@ -570,6 +572,23 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
                 f"ou tapez *ANNULER_ACCORD {passage['id']}*.")
         except Exception as e:
             log.error(f"alerte accord suspendu #{passage['id']} : {e}")
+        return
+
+    # Bouffage retenu par l'admin (BLOQUER sur une alerte Trust Graph) : rien n'est versé,
+    # l'admin reçoit le rappel de ses deux sorties. Jamais d'interception ni de saisie.
+    # DEBLOQUER lève la retenue et pose debloque_le : le rattrapage verse alors le tour.
+    if passage.get("bloque_admin_le"):
+        conn.rollback()   # libère le verrou du tour avant l'envoi
+        try:
+            wa_admins_tontine(t["id"],
+                f"⛔ *BOUFFAGE RETENU PAR L'ADMIN — {t['nom']}*\n\n"
+                f"Le bouffage de *{passage.get('nom_complet') or '?'}* prévu aujourd'hui n'est pas versé "
+                f"(retenu le {passage['bloque_admin_le']:%d/%m}).\n\n"
+                f"Pour le verser : *DEBLOQUER {passage['id']}* dans le menu admin.\n"
+                f"Pour le passer en fin de liste : répondez *DERNIER* à l'alerte de 05:33.\n\n"
+                f"_TontineBot Pro — BADF Ltd_")
+        except Exception as e:
+            log.error(f"rappel bouffage retenu #{passage['id']} : {e}")
         return
 
     # Membre non encore enrôlé
@@ -684,9 +703,10 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
             f"Bénéficiaire : *{passage['nom_complet']}*\n"
             f"Score fugue  : *{score_trust['score']}/100* {emoji_tg}\n\n"
             f"{texte_faits(score_trust.get('faits'), score_trust['signaux'], '  ')}\n"
-            f"_{texte_bilan(conn, score_trust['niveau'])}_\n\n"
-            f"👉 *{score_trust['recommandation']}*\n\n"
-            f"Le bouffage se déclenche normalement. C'est vous qui décidez.\n\n"
+            f"📊 _{texte_bilan(conn, score_trust['niveau'], score_trust['score'])}_\n"
+            f"{texte_argent(argent_en_jeu(conn, t['id'], passage['id']))}\n"
+            f"Le bouffage se déclenche normalement : il est déjà trop tard pour le retenir "
+            f"(les décisions DERNIER / BLOQUER se prennent sur l'alerte de 05:33).\n\n"
             f"_TontineBot Pro — BADF Ltd_"
         )
         log_audit("BOUFFAGE_TRUST_ALERTE",

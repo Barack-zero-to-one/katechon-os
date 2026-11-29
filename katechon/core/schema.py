@@ -367,6 +367,10 @@ def init_db():
         "ALTER TABLE liste_passage ADD COLUMN IF NOT EXISTS soumis_par TEXT",
         "ALTER TABLE liste_passage ADD COLUMN IF NOT EXISTS bloque_suspect INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE liste_passage ADD COLUMN IF NOT EXISTS date_blocage TIMESTAMPTZ",
+        # Bouffage retenu par l'admin sur une alerte Trust Graph (BLOQUER) : distinct de
+        # bloque_suspect, jamais intercepté ni saisi automatiquement ; levé par DEBLOQUER.
+        "ALTER TABLE liste_passage ADD COLUMN IF NOT EXISTS bloque_admin_le TIMESTAMPTZ",
+        "ALTER TABLE liste_passage ADD COLUMN IF NOT EXISTS bloque_admin_par TEXT",
         # Levée d'une suspension par l'admin de SA tontine (réactivation isolée par tontine).
         "ALTER TABLE sanctions ADD COLUMN IF NOT EXISTS levee_le TIMESTAMPTZ",
         # Accord de l'admin sur un tour bloqué (DEBLOQUER, BOUFFAGE_COMPLET) : le job de
@@ -479,6 +483,18 @@ def init_db():
             source      TEXT    NOT NULL,
             details     JSONB   NOT NULL DEFAULT '{}',
             observe_le  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""",
+        # Décision de l'admin sur une alerte (DERNIER / BLOQUER / LAISSER) : l'étiquette
+        # humaine du Trust Graph, l'issue réelle restant la vérité mesurée.
+        """CREATE TABLE IF NOT EXISTS trust_retours (
+            id          SERIAL PRIMARY KEY,
+            score_id    INTEGER NOT NULL REFERENCES trust_scores(id) ON DELETE CASCADE,
+            admin_wa    TEXT    NOT NULL,
+            verdict     TEXT    NOT NULL CHECK(verdict IN ('DERNIER','BLOQUER','LAISSER')),
+            commentaire TEXT,
+            cree_le     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            modifie_le  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE(score_id, admin_wa)
         )""",
     ]:
         try:

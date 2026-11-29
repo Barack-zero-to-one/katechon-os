@@ -57,6 +57,7 @@ from katechon.finance.trust_graph import (
     commande_admin_cas_resolu,
     commande_admin_score_risque,
     enregistrer_issue,
+    decision_admin,
     message_pause_refusee,
 )
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_kick_membre, wa_owner, wa_prive
@@ -253,6 +254,12 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"Envoyez *PAIEMENT_BADF <code>* au bot pour débloquer votre accès.\n\n"
                 f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
             )
+
+    # ── Décision de l'admin sur une alerte Trust Graph : DERNIER / BLOQUER / LAISSER <réf> [raison] ──
+    _mots = texte.strip().split(maxsplit=2)
+    if _mots and _mots[0].upper() in ("DERNIER", "BLOQUER", "LAISSER"):
+        return decision_admin(wa, _mots[0], _mots[1] if len(_mots) > 1 else "",
+                              _mots[2] if len(_mots) > 2 else "")
 
     # ── Commande prédictive : "risque [nom]" → score de risque fugue ────
     if texte.lower().startswith("risque "):
@@ -1801,8 +1808,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             if passage["statut"] != "En_attente":
                 return (f"❌ Le passage #{passage_id} n'est pas un bouffage bloqué en attente "
                         f"(statut : {passage['statut']}) : rien à débloquer.")
-            if not passage["bloque_suspect"]:
-                return f"❌ Le passage #{passage_id} n'est pas bloqué par le contrôle suspect : rien à débloquer."
+            if not passage["bloque_suspect"] and not passage.get("bloque_admin_le"):
+                return f"❌ Le passage #{passage_id} n'est pas bloqué : rien à débloquer."
             if passage["cycle"] != passage["cycle_actuel"]:
                 return (f"❌ Le passage #{passage_id} appartient au cycle {passage['cycle']}, "
                         f"terminé : rien à débloquer.")
@@ -1816,7 +1823,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                         f"débloquez ; sinon ce tour sera intercepté à l'expiration de son blocage de 48 h.")
             # Accord lié au titulaire actuel : une cession ou une nouvelle liste l'annule.
             q(conn, """UPDATE liste_passage
-                       SET bloque_suspect=0, date_blocage=NULL,
+                       SET bloque_suspect=0, date_blocage=NULL, bloque_admin_le=NULL, bloque_admin_par=NULL,
                            debloque_le=NOW(), debloque_pour=%s, bouffage_complet=%s
                        WHERE id=%s""", (passage["membre_id"], 1 if complet else 0, passage_id))
             # Un autre tour du membre encore bloqué suspend ce versement (voir _payer_passage).
