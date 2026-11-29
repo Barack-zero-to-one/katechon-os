@@ -17,12 +17,13 @@ import time as time_module
 from pathlib import Path
 
 from katechon.security.rate_limiter import RateLimiter
+from katechon.core.db import DB_MAXCONN
 from katechon.core.socle import SESSION_TIMEOUT
 
 __all__ = ["WAITRESS_THREADS", "RATE_LIMIT_MAX", "RATE_LIMIT_FENETRE", "RATE_LIMIT_GLOBAL_MAX",
     "_sessions_membre", "_sessions_admin", "_sessions_kyc", "_sessions_config", "_rate_limiter",
     "_sessions_lock", "_msg_executor", "_download_executor", "_groupes_intro_envoyes",
-    "session_valide", "rate_limit_ok", "_sessions_path", "_sessions_bak_lock", "_sessions_owner",
+    "session_valide", "rate_limit_ok", "rate_limit_motif", "MSG_WORKERS", "_sessions_path", "_sessions_bak_lock", "_sessions_owner",
     "_purger_sessions_expirees", "_sauvegarder_sessions", "_restaurer_sessions"]
 
 log = logging.getLogger("BarackCorp")   # même logger que le bot : sortie inchangée
@@ -30,6 +31,10 @@ audit = logging.getLogger("Audit")      # même journal de sécurité que le bot
 
 
 WAITRESS_THREADS = 70   # aligné sur maxconn=80 (-10 réservés APScheduler)
+# Workers de traitement des messages : chacun tient une connexion et peut en
+# reprendre une seconde (log_audit, wa_admins_tontine...). Au pire 2 par worker,
+# plus 10 pour les jobs : la demande tient dans le pool, personne n'attend en vain.
+MSG_WORKERS = int(os.getenv("MSG_WORKERS", str(max(4, min(WAITRESS_THREADS, (DB_MAXCONN - 10) // 2)))))
 
 
 # ── Limiteur de débit (anti-flood par numéro + plafond global) ──────────────
@@ -50,9 +55,9 @@ _sessions_lock    = threading.RLock()   # protège toutes les mutations _session
 
 # ── Exécuteur borné pour le traitement des messages webhook ───────────────────
 # non-daemon → le process attend la fin des threads en cours avant de quitter
-# max_workers aligné sur WAITRESS_THREADS pour ne pas dépasser maxconn DB
+# max_workers borné par MSG_WORKERS pour que la demande ne dépasse jamais maxconn DB
 _msg_executor = concurrent.futures.ThreadPoolExecutor(
-    max_workers=WAITRESS_THREADS,
+    max_workers=MSG_WORKERS,
     thread_name_prefix="MsgWorker",
 )
 _download_executor = concurrent.futures.ThreadPoolExecutor(
@@ -86,6 +91,17 @@ def rate_limit_ok(identifiant: str) -> bool:
     if not ok:
         audit.warning(f"RATE LIMIT : {identifiant}")
     return ok
+
+
+def rate_limit_motif(identifiant: str):
+    """Comme rate_limit_ok, mais dit pourquoi un message est refusé : None s'il est
+    autorisé (et comptabilisé), "numero" si ce numéro dépasse sa limite, "global"
+    si seul le plafond global est atteint (un reçu est alors différé, pas jeté)."""
+    if rate_limit_ok(identifiant):
+        return None
+    if _rate_limiter.limite_globale_atteinte() and not _rate_limiter.limite_cle_atteinte(identifiant):
+        return "global"
+    return "numero"
 
 
 # H6 — Backup sessions
