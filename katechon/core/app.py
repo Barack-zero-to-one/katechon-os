@@ -63,6 +63,23 @@ except Exception:
     except Exception:
         pass
 
+# Corps de requête borné : le plus gros corps légitime est un webhook Green API en
+# JSON (les médias arrivent en URL), loin de 2 Mo. Sans borne, Waitress lisait jusqu'à
+# 1 Go par requête AVANT que le secret du webhook ne soit vérifié.
+MAX_CORPS_REQUETE = 2 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = MAX_CORPS_REQUETE
+
+
+@app.before_request
+def _refuser_corps_trop_gros():
+    """413 avant toute vue, quel que soit le token : MAX_CONTENT_LENGTH seul n'agit
+    qu'à la lecture du corps, et une vue qui refuse le token ne le lit jamais. Un
+    corps sans Content-Length (chunked) est borné par Waitress (max_request_body_size)."""
+    if request.content_length is not None and request.content_length > MAX_CORPS_REQUETE:
+        return jsonify({"status": "trop_gros"}), 413
+    return None
+
+
 @app.after_request
 def _add_security_headers(response):
     response.headers["X-Frame-Options"] = "DENY"
