@@ -35,6 +35,7 @@ from katechon.core.socle import (
     valider_numero_cameroun,
 )
 from katechon.messaging.whatsapp import wa_admins_tontine, wa_groupe, wa_owner, wa_prive, wa_quitter_groupe
+from katechon.finance.trust_graph import enregistrer_issue
 
 __all__ = ["cotisations_manquantes_du_cycle", "hash_screenshot", "screenshot_deja_utilise", "enregistrer_screenshot",
     "reference_deja_utilisee", "enregistrer_reference", "screenshot_near_duplicate",
@@ -1245,6 +1246,19 @@ def demarrer_nouveau_cycle(tontine_id: int, admin_wa: str) -> str:
         q(conn, "UPDATE tontines SET cycle_actuel=%s, date_debut_cycle=CURRENT_DATE WHERE id=%s",
           (nouveau_cycle, tontine_id))
 
+        # Issues du cycle qui se ferme, AVANT la remise à zéro des tours qui les efface :
+        # cycle honoré pour chaque membre payé, ni suspendu ni banni, sans mauvaise issue.
+        for r in fetchall(conn, """
+                SELECT lp.id, lp.membre_id FROM liste_passage lp JOIN membres m ON m.id = lp.membre_id
+                WHERE lp.tontine_id=%s AND lp.cycle=%s AND lp.statut='Paye'
+                  AND m.statut_global NOT IN ('Suspendu_global','Banni')
+                  AND NOT EXISTS (SELECT 1 FROM trust_issues i
+                                  WHERE i.membre_id = lp.membre_id AND i.tontine_id = lp.tontine_id
+                                    AND i.cycle = lp.cycle AND i.issue <> 'cycle_honore')""",
+                (tontine_id, ancien_cycle)):
+            enregistrer_issue(conn, r["membre_id"], tontine_id, "cycle_honore", "nouveau_cycle",
+                              r["id"], ancien_cycle)
+
         # Remettre les passages en attente pour le nouveau cycle
         # (on garde la même liste, juste on remet les statuts)
         q(conn, """UPDATE liste_passage
@@ -1587,6 +1601,9 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
     # Saisir la caution
     q(conn, "UPDATE cautions_garantie SET statut='Saisie', date_liberation=NOW() WHERE id=%s",
       (caution["id"],))
+    _pass = fetchone(conn, "SELECT cycle FROM liste_passage WHERE id=%s", (caution["passage_id"],))
+    enregistrer_issue(conn, membre_id, tontine_id, "caution_saisie", "saisie_caution", caution["passage_id"],
+                      (_pass or {}).get("cycle"), {"montant": caution["montant"], "raison": raison})
 
     if montant_du == 0:
         # Fugitif a déjà tout cotisé — caution va à BADF
@@ -1687,7 +1704,7 @@ def verifier_et_liberer_cautions():
     """
     conn     = get_conn()
     cautions = fetchall(conn, """
-        SELECT cg.id, cg.membre_id, cg.tontine_id, cg.montant,
+        SELECT cg.id, cg.membre_id, cg.tontine_id, cg.montant, cg.passage_id,
                m.nom_complet, m.whatsapp,
                t.nom AS tontine_nom, t.cycle_actuel
         FROM cautions_garantie cg
@@ -1724,6 +1741,8 @@ def verifier_et_liberer_cautions():
             q(conn, """UPDATE cautions_garantie
                        SET statut='Liberee', date_liberation=NOW()
                        WHERE id=%s""", (c["id"],))
+            enregistrer_issue(conn, c["membre_id"], c["tontine_id"], "cycle_honore", "liberation_caution",
+                              c["passage_id"], c["cycle_actuel"])
             conn.commit()
             liberees += 1
 

@@ -450,6 +450,36 @@ def init_db():
             created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             UNIQUE(tontine_id, reference_norm)
         )""",
+        # Trust Graph : journal des scores (critères et faits au moment du calcul)
+        # et issues réelles des tours, pour mesurer précision et rappel du modèle.
+        """CREATE TABLE IF NOT EXISTS trust_scores (
+            id             SERIAL PRIMARY KEY,
+            membre_id      INTEGER NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+            tontine_id     INTEGER NOT NULL REFERENCES tontines(id) ON DELETE CASCADE,
+            passage_id     INTEGER,
+            cycle          INTEGER,
+            contexte       TEXT    NOT NULL
+                CHECK(contexte IN ('prediction_0533','bouffage','commande_admin')),
+            score          INTEGER NOT NULL,
+            niveau         TEXT    NOT NULL CHECK(niveau IN ('vert','jaune','orange','rouge')),
+            features       JSONB   NOT NULL DEFAULT '{}',
+            faits          JSONB   NOT NULL DEFAULT '[]',
+            version_modele TEXT    NOT NULL,
+            calcule_le     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""",
+        """CREATE TABLE IF NOT EXISTS trust_issues (
+            id          SERIAL PRIMARY KEY,
+            membre_id   INTEGER NOT NULL REFERENCES membres(id) ON DELETE CASCADE,
+            tontine_id  INTEGER REFERENCES tontines(id) ON DELETE CASCADE,
+            passage_id  INTEGER,
+            cycle       INTEGER,
+            issue       TEXT    NOT NULL
+                CHECK(issue IN ('fugue','caution_saisie','interception','banni_fraude','exclusion',
+                                'cycle_honore')),
+            source      TEXT    NOT NULL,
+            details     JSONB   NOT NULL DEFAULT '{}',
+            observe_le  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""",
     ]:
         try:
             c.execute("SAVEPOINT mig")
@@ -509,6 +539,10 @@ def init_db():
         "CREATE INDEX IF NOT EXISTS idx_cotis_pending    ON cotisations_manuelles(tontine_id,date_soumission DESC) WHERE statut='En_attente'",
         # Trust Graph : heures de soumission confirmées d'un membre dans une tontine.
         "CREATE INDEX IF NOT EXISTS idx_cotis_mbr_conf   ON cotisations_manuelles(membre_id,tontine_id,date_soumission) WHERE statut='Confirme'",
+        "CREATE INDEX IF NOT EXISTS idx_tg_scores_mbr    ON trust_scores(membre_id,tontine_id,cycle)",
+        "CREATE INDEX IF NOT EXISTS idx_tg_scores_pass   ON trust_scores(passage_id)",
+        # Une issue par (membre, tontine, cycle, type) : un double blocage n'en crée pas deux.
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_tg_issue   ON trust_issues(membre_id, COALESCE(tontine_id, 0), COALESCE(cycle, 0), issue)",
         # Hash unique anti-recyclage déjà UNIQUE mais on confirme l'index
         "CREATE INDEX IF NOT EXISTS idx_screenshot_date  ON screenshots_hash(created_at DESC)",
         # Anti-recyclage renforcé (finding #3)
