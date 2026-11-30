@@ -21,6 +21,7 @@ from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn, verr
 from katechon.core.etat import _sessions_admin, session_valide
 from katechon.messaging.messages import MENU_ADMIN_TXT, MENU_CAS_DIFFICILES, msg_dissuasion, parser_liste_passage
 from katechon.finance.paiement import (
+    _deplacer_dans_liste,
     _get_retardataires,
     _solder_versement,
     _verifier_fin_cycle,
@@ -55,6 +56,8 @@ from katechon.finance.trust_graph import (
     commande_admin_cas_difficile,
     commande_admin_cas_resolu,
     commande_admin_score_risque,
+    enregistrer_issue,
+    decision_admin,
     message_pause_refusee,
 )
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_kick_membre, wa_owner, wa_prive
@@ -251,6 +254,12 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"Envoyez *PAIEMENT_BADF <code>* au bot pour débloquer votre accès.\n\n"
                 f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
             )
+
+    # ── Décision de l'admin sur une alerte Trust Graph : DERNIER / BLOQUER / LAISSER <réf> [raison] ──
+    _mots = texte.strip().split(maxsplit=2)
+    if _mots and _mots[0].upper() in ("DERNIER", "BLOQUER", "LAISSER"):
+        return decision_admin(wa, _mots[0], _mots[1] if len(_mots) > 1 else "",
+                              _mots[2] if len(_mots) > 2 else "")
 
     # ── Commande prédictive : "risque [nom]" → score de risque fugue ────
     if texte.lower().startswith("risque "):
@@ -705,30 +714,23 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         ancien      = d["modif_ordre_actuel"]
         pass_id     = d["modif_pass_id"]
         conn        = get_conn()
-        verrou_ordre_tontine(conn, tid)   # FORTERESSE : sérialise l'ordre de cette tontine
-        t           = fetchone(conn, "SELECT cycle_actuel FROM tontines WHERE id=%s", (tid,))
-        # Sortir le membre vers une sentinelle (-1) AVANT le décalage : sinon le shift
-        # collisionne sur UNIQUE(tontine,cycle,ordre) tant que le membre occupe `ancien`.
-        q(conn, "UPDATE liste_passage SET ordre=-1 WHERE id=%s", (pass_id,))
-        # Décaler les autres membres (slot `ancien` désormais libre)
-        if nouv_ordre < ancien:
-            q(conn, """UPDATE liste_passage SET ordre=ordre+1
-                       WHERE tontine_id=%s AND cycle=%s
-                         AND ordre >= %s AND ordre < %s AND statut='En_attente'""",
-              (tid, t["cycle_actuel"], nouv_ordre, ancien))
-        else:
-            q(conn, """UPDATE liste_passage SET ordre=ordre-1
-                       WHERE tontine_id=%s AND cycle=%s
-                         AND ordre > %s AND ordre <= %s AND statut='En_attente'""",
-              (tid, t["cycle_actuel"], ancien, nouv_ordre))
-        q(conn, "UPDATE liste_passage SET ordre=%s WHERE id=%s", (nouv_ordre, pass_id))
-        conn.commit()
-        release_conn(conn)
-        log_audit("MODIF_ORDRE", f"{d['modif_mbr_nom']} : {ancien}→{nouv_ordre}", wa)
+        try:
+            verrou_ordre_tontine(conn, tid)   # FORTERESSE : sérialise l'ordre de cette tontine
+            # Chaque place garde sa date : le membre prend la date de sa nouvelle place,
+            # ceux qu'il croise glissent d'une place avec la date qui va avec.
+            r = _deplacer_dans_liste(conn, pass_id, nouv_ordre)
+            conn.commit()
+        finally:
+            release_conn(conn)
         sess["etape"] = "menu"
+        if not r["ok"]:
+            return "❌ Ce tour ne peut pas être déplacé (déjà servi, ou aucun tour à échanger)."
+        log_audit("MODIF_ORDRE", f"{d['modif_mbr_nom']} : {ancien}→{r['position_apres']}", wa)
         return (
             f"✅ Ordre modifié : *{d['modif_mbr_nom']}* "
-            f"déplacé de n°{ancien} → n°{nouv_ordre}."
+            f"déplacé de n°{ancien} → n°{r['position_apres']} "
+            f"(bouffage le *{r['date_apres']:%d/%m}*).\n"
+            f"{len(r['deplaces']) - 1} autre(s) tour(s) décalé(s) d'une place, avec la date de leur nouvelle place."
         )
 
     # ── Option 5 : Suspendre / Réactiver ──────────────────────────────────
@@ -1186,6 +1188,9 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
           (d["cas_mbr_id"], tid, raison))
         q(conn, "INSERT INTO cas_difficiles (membre_id, tontine_id, type_cas, details, admin_id) VALUES (%s,%s,'Exclusion',%s,%s)",
           (d["cas_mbr_id"], tid, raison, wa))
+        _cyc = fetchone(conn, "SELECT cycle_actuel FROM tontines WHERE id=%s", (tid,))
+        enregistrer_issue(conn, d["cas_mbr_id"], tid, "exclusion", "exclusion_admin", None,
+                          (_cyc or {}).get("cycle_actuel"), {"raison": raison})
         conn.commit()
         release_conn(conn)
         log_audit("EXCLUSION", f"{d['cas_mbr_nom']} — {raison}", d["cas_wa"])
@@ -1803,8 +1808,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             if passage["statut"] != "En_attente":
                 return (f"❌ Le passage #{passage_id} n'est pas un bouffage bloqué en attente "
                         f"(statut : {passage['statut']}) : rien à débloquer.")
-            if not passage["bloque_suspect"]:
-                return f"❌ Le passage #{passage_id} n'est pas bloqué par le contrôle suspect : rien à débloquer."
+            if not passage["bloque_suspect"] and not passage.get("bloque_admin_le"):
+                return f"❌ Le passage #{passage_id} n'est pas bloqué : rien à débloquer."
             if passage["cycle"] != passage["cycle_actuel"]:
                 return (f"❌ Le passage #{passage_id} appartient au cycle {passage['cycle']}, "
                         f"terminé : rien à débloquer.")
@@ -1818,7 +1823,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                         f"débloquez ; sinon ce tour sera intercepté à l'expiration de son blocage de 48 h.")
             # Accord lié au titulaire actuel : une cession ou une nouvelle liste l'annule.
             q(conn, """UPDATE liste_passage
-                       SET bloque_suspect=0, date_blocage=NULL,
+                       SET bloque_suspect=0, date_blocage=NULL, bloque_admin_le=NULL, bloque_admin_par=NULL,
                            debloque_le=NOW(), debloque_pour=%s, bouffage_complet=%s
                        WHERE id=%s""", (passage["membre_id"], 1 if complet else 0, passage_id))
             # Un autre tour du membre encore bloqué suspend ce versement (voir _payer_passage).

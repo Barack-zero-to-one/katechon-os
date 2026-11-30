@@ -19,6 +19,7 @@ from katechon.security import screenshot_integrity as si
 from katechon.core.audit import log_audit
 from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn, verrou_ordre_tontine
 from katechon.core.health import healed
+from katechon.core.signalement import signaler_erreur
 from katechon.core.socle import (
     FRAIS_FMP,
     HEURE_LIMITE_DEF,
@@ -34,11 +35,12 @@ from katechon.core.socle import (
     valider_numero_cameroun,
 )
 from katechon.messaging.whatsapp import wa_admins_tontine, wa_groupe, wa_owner, wa_prive, wa_quitter_groupe
+from katechon.finance.trust_graph import enregistrer_issue
 
-__all__ = ["hash_screenshot", "screenshot_deja_utilise", "enregistrer_screenshot",
+__all__ = ["cotisations_manquantes_du_cycle", "hash_screenshot", "screenshot_deja_utilise", "enregistrer_screenshot",
     "reference_deja_utilisee", "enregistrer_reference", "screenshot_near_duplicate",
     "MontantAberrantError", "enregistrer_cotisation_manuelle", "_incrementer_slip_cycle",
-    "_reclasser_en_dernier", "confirmer_cotisation", "rejeter_cotisation",
+    "_reclasser_en_dernier", "_deplacer_dans_liste", "confirmer_cotisation", "rejeter_cotisation",
     "declencher_bouffage_manuel", "traiter_reponse_numero_bouffage", "_solder_versement",
     "confirmer_bouffage_vire", "_rapport_ponctualite_cycle", "_verifier_fin_cycle",
     "demarrer_nouveau_cycle", "cloturer_tontine", "rapport_dettes_badf_admin",
@@ -290,51 +292,75 @@ def _incrementer_slip_cycle(conn, membre_id: int, tontine_id: int, cycle: int) -
     return slips_apres - 1
 
 
+def _deplacer_dans_liste(conn, passage_id: int, nouvel_ordre: int) -> dict:
+    """
+    Déplace un tour vers la place `nouvel_ordre` de son cycle. CHAQUE PLACE GARDE SA
+    DATE : les tours situés entre l'ancienne et la nouvelle place glissent d'une place
+    et prennent la date de leur nouvelle place ; le tour déplacé prend la date de la
+    sienne. Le job de bouffage paie selon la date : sans ça, un membre « reclassé en
+    dernier » était quand même payé à son ancienne date.
+
+    Seuls les tours En_attente bougent : un tour déjà servi (Notifie, Paye, Intercepte,
+    Cede) garde sa place et sa date. À appeler sous verrou_ordre_tontine ; l'appelant
+    commit. Retourne {"ok": False} si le tour ne peut pas bouger, sinon
+    {"ok", "position_avant", "position_apres", "date_avant", "date_apres",
+     "deplaces": [(membre_id, ancienne_date, nouvelle_date), ...]}.
+    """
+    p = fetchone(conn, """SELECT id, tontine_id, cycle, ordre, date_bouffage, statut
+                          FROM liste_passage WHERE id=%s""", (passage_id,))
+    if not p or p["statut"] != "En_attente":
+        return {"ok": False}
+    bas, haut = sorted((p["ordre"], int(nouvel_ordre)))
+    places = fetchall(conn, """
+        SELECT id, membre_id, ordre, date_bouffage FROM liste_passage
+        WHERE tontine_id=%s AND cycle=%s AND ordre BETWEEN %s AND %s AND statut='En_attente'
+        ORDER BY ordre
+    """, (p["tontine_id"], p["cycle"], bas, haut))
+    if len(places) < 2:
+        return {"ok": False}                     # personne avec qui échanger : rien ne bouge
+    deplace = next(x for x in places if x["id"] == p["id"])
+    autres  = [x for x in places if x["id"] != p["id"]]
+    # Vers l'arrière : il prend la dernière place de la plage ; vers l'avant : la première.
+    nouvel_ordre_rangs = autres + [deplace] if nouvel_ordre > p["ordre"] else [deplace] + autres
+    # Places libérées vers des valeurs négatives uniques, puis attribution finale.
+    for x in places:
+        q(conn, "UPDATE liste_passage SET ordre=%s WHERE id=%s", (-x["id"], x["id"]))
+    deplaces = []
+    for place, ligne in zip(places, nouvel_ordre_rangs):
+        q(conn, "UPDATE liste_passage SET ordre=%s, date_bouffage=%s WHERE id=%s",
+          (place["ordre"], place["date_bouffage"], ligne["id"]))
+        if ligne["date_bouffage"] != place["date_bouffage"]:
+            deplaces.append((ligne["membre_id"], ligne["date_bouffage"], place["date_bouffage"]))
+    arrivee = places[nouvel_ordre_rangs.index(deplace)]
+    return {"ok": True, "position_avant": p["ordre"], "position_apres": arrivee["ordre"],
+            "date_avant": p["date_bouffage"], "date_apres": arrivee["date_bouffage"],
+            "deplaces": deplaces}
+
+
 def _reclasser_en_dernier(conn, membre_id: int, tontine_id: int) -> dict:
     """
-    Paiement après heure_limite → déplace le membre en dernière position
-    dans liste_passage (cycle actif, statut En_attente ou Notifie).
-    Retourne {"ok": True, "position_avant": N, "position_apres": M}
-    ou {"ok": False} si déjà dernier / déjà bouffé.
+    Paiement après heure_limite (2e retard du cycle) → le membre passe à la dernière
+    place encore à servir de son cycle, et prend la date de cette place ; les membres
+    qui le suivaient avancent d'un tour (voir _deplacer_dans_liste).
+    Retourne le dict de _deplacer_dans_liste, ou {"ok": False} si déjà dernier ou déjà servi.
     """
     # FORTERESSE : sérialise toute mutation d'ordre de cette tontine (tenu au commit)
     verrou_ordre_tontine(conn, tontine_id)
 
     passage = fetchone(conn, """
         SELECT id, ordre, cycle FROM liste_passage
-        WHERE membre_id=%s AND tontine_id=%s
-          AND statut IN ('En_attente','Notifie')
+        WHERE membre_id=%s AND tontine_id=%s AND statut='En_attente'
         ORDER BY cycle DESC LIMIT 1
     """, (membre_id, tontine_id))
-
     if not passage:
         return {"ok": False}
 
-    cycle        = passage["cycle"]
-    ordre_actuel = passage["ordre"]
-
-    max_row = fetchone(conn,
-        "SELECT MAX(ordre) AS max_ordre FROM liste_passage WHERE tontine_id=%s AND cycle=%s",
-        (tontine_id, cycle))
-    max_ordre = (max_row["max_ordre"] or ordre_actuel) if max_row else ordre_actuel
-
-    if ordre_actuel >= max_ordre:
+    dernier = fetchone(conn, """SELECT MAX(ordre) AS o FROM liste_passage
+                                WHERE tontine_id=%s AND cycle=%s AND statut='En_attente'""",
+                       (tontine_id, passage["cycle"]))
+    if not dernier or dernier["o"] is None or passage["ordre"] >= dernier["o"]:
         return {"ok": False}  # déjà dernier
-
-    # Sortir d'abord le membre vers une position sentinelle (-1) pour libérer son slot :
-    # sans ça, le décalage `ordre-1` collisionne sur UNIQUE(tontine,cycle,ordre) tant que
-    # le membre occupe encore ordre_actuel (doublon transitoire = UniqueViolation).
-    q(conn, "UPDATE liste_passage SET ordre=-1 WHERE id=%s", (passage["id"],))
-
-    # Décaler les membres entre l'ancienne position+1 et la dernière de -1 (slot libéré)
-    q(conn, """
-        UPDATE liste_passage SET ordre = ordre - 1
-        WHERE tontine_id=%s AND cycle=%s AND ordre > %s AND ordre <= %s
-    """, (tontine_id, cycle, ordre_actuel, max_ordre))
-
-    # Mettre le membre en dernière position (slot max_ordre désormais vacant)
-    q(conn, "UPDATE liste_passage SET ordre=%s WHERE id=%s", (max_ordre, passage["id"]))
-    return {"ok": True, "position_avant": ordre_actuel, "position_apres": max_ordre}
+    return _deplacer_dans_liste(conn, passage["id"], dernier["o"])
 
 
 def confirmer_cotisation(conn, cotis_id: int, admin_wa: str) -> dict:
@@ -503,7 +529,9 @@ def confirmer_cotisation(conn, cotis_id: int, admin_wa: str) -> dict:
                 if reclasse["ok"]:
                     msg_retard += (
                         f"• Reclassement : *position {reclasse['position_avant']}*"
-                        f" → *position {reclasse['position_apres']}*\n"
+                        f" → *position {reclasse['position_apres']}*"
+                        + (f" — nouvelle date de bouffage : *{reclasse['date_apres']:%d/%m}*"
+                           if reclasse.get("date_apres") else "") + "\n"
                     )
                 msg_retard += (
                     f"\n💡 Payez avant *{h_lim}* pour éviter ces pénalités.\n\n"
@@ -545,6 +573,9 @@ def confirmer_cotisation(conn, cotis_id: int, admin_wa: str) -> dict:
                       f"Tontine#{cotis['tontine_id']} | Soumis:{soumis_local.strftime('%H:%M')} > {h_lim}+5min")
     except Exception as _re:
         log.warning(f"⚠️ Reclassement retard non bloquant : {_re}")
+        signaler_erreur(_re, "confirmer_cotisation", financier=True,   # IRA ou retard non enregistré
+                        contexte={"cotis_id": cotis_id, "membre_id": cotis["membre_id"],
+                                  "tontine_id": cotis["tontine_id"]})
 
     _verifier_credit_comm(conn, cotis["tontine_id"])
     log_audit("COTISATION_CONFIRMEE",
@@ -665,6 +696,11 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
         "SELECT nom_complet, whatsapp FROM membres WHERE id=%s", (membre_id,))
     tontine = fetchone(conn,
         "SELECT nom FROM tontines WHERE id=%s", (tontine_id,))
+    # Numéro de retrait déjà connu (membre Telegram, enregistré à l'inscription) :
+    # le DM ne le redemande pas, et il est appliqué juste après.
+    numero_connu = fetchone(conn, "SELECT id, nom_complet, whatsapp, numero_momo, operateur_momo "
+                                  "FROM membres WHERE id=%s AND numero_momo IS NOT NULL "
+                                  "AND operateur_momo IN ('cm.mtn', 'cm.orange')", (membre_id,))
 
     if not membre or not tontine:
         return bouffage_id
@@ -712,11 +748,16 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
         f"*I. DÉCOMPTE FINANCIER*\n\n"
         f"{decompte}"
         f"*{'II' if caution == 0 else 'III'}. INSTRUCTIONS*\n\n"   # sans retenue, pas de section II
-        f"  Envoyez votre numéro Mobile Money, précédé de l'opérateur :\n\n"
-        f"    *MTN +237690XXXXXX*\n"
-        f"  ou\n"
-        f"    *ORANGE +237699XXXXXX*\n\n"
-        f"  ⏱ Vous avez *2 heures* pour répondre.\n\n"
+        + (f"  Votre bouffage sera versé sur votre numéro enregistré :\n\n"
+           f"    *{numero_connu['numero_momo']}*\n\n"
+           f"  Vous n'avez rien à envoyer.\n\n"
+           if numero_connu else
+           f"  Envoyez votre numéro Mobile Money, précédé de l'opérateur :\n\n"
+           f"    *MTN +237690XXXXXX*\n"
+           f"  ou\n"
+           f"    *ORANGE +237699XXXXXX*\n\n"
+           f"  ⏱ Vous avez *2 heures* pour répondre.\n\n")
+        +
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"_Réf. COBAC R-2019/01 — Barack & AI Development Facilities Ltd_"
     )
@@ -734,13 +775,25 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
         f"Bénéficiaire : *{membre['nom_complet']}*\n\n"
         f"📊 *DÉCOMPTE FINANCIER :*\n"
         f"{detail}\n\n"
-        f"En attente du numéro Mobile Money...\n"
-        f"⏱ Délai : 2 heures\n\n"
+        + (f"Numéro Mobile Money déjà enregistré : *{numero_connu['numero_momo']}*.\n"
+           f"Le détail du virement suit.\n\n"
+           if numero_connu else
+           f"En attente du numéro Mobile Money...\n"
+           f"⏱ Délai : 2 heures\n\n")
+        +
         f"_TontineBot Pro — BADF Ltd_"
     )
 
     log_audit("BOUFFAGE_DECLENCHE",
               f"Membre#{membre_id} | Tontine#{tontine_id} | Net:{montant_net:,} FCFA")
+
+    # Numéro connu : appliqué tout de suite, le bouffage n'attend jamais un numéro.
+    if numero_connu:
+        mm = numero_connu
+        op = "MTN" if mm["operateur_momo"] == "cm.mtn" else "ORANGE"
+        rep = traiter_reponse_numero_bouffage(mm["whatsapp"], f"{op} {mm['numero_momo']}", mm)
+        if rep:
+            wa_prive(mm["whatsapp"], rep)
     return bouffage_id
 
 
@@ -1023,6 +1076,41 @@ def _rapport_ponctualite_cycle(conn, tontine_id: int, cycle: int) -> dict:
     }
 
 
+def cotisations_manquantes_du_cycle(conn, tontine, membre_id: int, places: int = 1):
+    """(périodes impayées, montant) du membre sur le cycle EN COURS, quel que soit
+    son historique passé : périodes de collecte dues depuis le début du cycle jusqu'à
+    hier (le bouffage passe avant l'heure limite du jour), moins ce qu'il a payé
+    depuis ce début, en montant (une avance sur plusieurs périodes compte pour toutes).
+
+    Début du cycle : tontines.date_debut_cycle, sinon la première date de bouffage du
+    cycle courant, sinon la date de création de la tontine.
+    `tontine` est la ligne tontines (dict) ou son id.
+    """
+    if not isinstance(tontine, dict) or "date_debut_cycle" not in tontine or "type_tontine" not in tontine:
+        tid = tontine if not isinstance(tontine, dict) else tontine["id"]
+        tontine = fetchone(conn, "SELECT * FROM tontines WHERE id=%s", (tid,))
+    places = places or 1
+    mise   = int(tontine["montant_place"]) * places
+    debut  = tontine.get("date_debut_cycle")
+    if debut is None:
+        r = fetchone(conn, """SELECT MIN(date_bouffage) d FROM liste_passage
+                              WHERE tontine_id=%s AND cycle=%s""", (tontine["id"], tontine["cycle_actuel"]))
+        debut = r["d"] if r and r["d"] else None
+    if debut is None and tontine.get("date_creation"):
+        debut = tontine["date_creation"].date() if hasattr(tontine["date_creation"], "date") else tontine["date_creation"]
+    aujourd_hui = datetime.now().date()
+    if debut is None or debut >= aujourd_hui:
+        return 0, 0
+    dues = sum(1 for k in range((aujourd_hui - debut).days)
+               if _est_jour_collecte(tontine, debut + timedelta(days=k)))
+    paye = fetchone(conn, """SELECT COALESCE(SUM(montant_brut),0) s FROM transactions
+                             WHERE membre_id=%s AND tontine_id=%s AND type_transaction='Cotisation'
+                               AND statut='Confirmee' AND date_heure::date >= %s""",
+                    (membre_id, tontine["id"], debut))["s"]
+    manquantes = max(0, dues - int(paye) // mise) if mise else 0
+    return manquantes, manquantes * mise
+
+
 def _verifier_fin_cycle(conn, tontine_id: int):
     """
     Appelée après chaque bouffage confirmé.
@@ -1181,8 +1269,21 @@ def demarrer_nouveau_cycle(tontine_id: int, admin_wa: str) -> str:
         nouveau_cycle = ancien_cycle + 1
 
         # Incrémenter le cycle
-        q(conn, "UPDATE tontines SET cycle_actuel=%s WHERE id=%s",
+        q(conn, "UPDATE tontines SET cycle_actuel=%s, date_debut_cycle=CURRENT_DATE WHERE id=%s",
           (nouveau_cycle, tontine_id))
+
+        # Issues du cycle qui se ferme, AVANT la remise à zéro des tours qui les efface :
+        # cycle honoré pour chaque membre payé, ni suspendu ni banni, sans mauvaise issue.
+        for r in fetchall(conn, """
+                SELECT lp.id, lp.membre_id FROM liste_passage lp JOIN membres m ON m.id = lp.membre_id
+                WHERE lp.tontine_id=%s AND lp.cycle=%s AND lp.statut='Paye'
+                  AND m.statut_global NOT IN ('Suspendu_global','Banni')
+                  AND NOT EXISTS (SELECT 1 FROM trust_issues i
+                                  WHERE i.membre_id = lp.membre_id AND i.tontine_id = lp.tontine_id
+                                    AND i.cycle = lp.cycle AND i.issue <> 'cycle_honore')""",
+                (tontine_id, ancien_cycle)):
+            enregistrer_issue(conn, r["membre_id"], tontine_id, "cycle_honore", "nouveau_cycle",
+                              r["id"], ancien_cycle)
 
         # Remettre les passages en attente pour le nouveau cycle
         # (on garde la même liste, juste on remet les statuts)
@@ -1526,6 +1627,9 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
     # Saisir la caution
     q(conn, "UPDATE cautions_garantie SET statut='Saisie', date_liberation=NOW() WHERE id=%s",
       (caution["id"],))
+    _pass = fetchone(conn, "SELECT cycle FROM liste_passage WHERE id=%s", (caution["passage_id"],))
+    enregistrer_issue(conn, membre_id, tontine_id, "caution_saisie", "saisie_caution", caution["passage_id"],
+                      (_pass or {}).get("cycle"), {"montant": caution["montant"], "raison": raison})
 
     if montant_du == 0:
         # Fugitif a déjà tout cotisé — caution va à BADF
@@ -1616,7 +1720,7 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
     }
 
 
-@healed()
+@healed(financier=True)
 def verifier_et_liberer_cautions():
     """
     Lancé quotidiennement à 9h00.
@@ -1626,7 +1730,7 @@ def verifier_et_liberer_cautions():
     """
     conn     = get_conn()
     cautions = fetchall(conn, """
-        SELECT cg.id, cg.membre_id, cg.tontine_id, cg.montant,
+        SELECT cg.id, cg.membre_id, cg.tontine_id, cg.montant, cg.passage_id,
                m.nom_complet, m.whatsapp,
                t.nom AS tontine_nom, t.cycle_actuel
         FROM cautions_garantie cg
@@ -1663,6 +1767,8 @@ def verifier_et_liberer_cautions():
             q(conn, """UPDATE cautions_garantie
                        SET statut='Liberee', date_liberation=NOW()
                        WHERE id=%s""", (c["id"],))
+            enregistrer_issue(conn, c["membre_id"], c["tontine_id"], "cycle_honore", "liberation_caution",
+                              c["passage_id"], c["cycle_actuel"])
             conn.commit()
             liberees += 1
 

@@ -19,7 +19,7 @@ import psycopg2.extras
 import requests
 from apscheduler.schedulers import SchedulerNotRunningError
 from apscheduler.schedulers.background import BackgroundScheduler
-from katechon.core.app import _DASH_TOKEN, _HEALTH_TOKEN, app
+from katechon.core.app import _DASH_TOKEN, _HEALTH_TOKEN, MAX_CORPS_REQUETE, app
 from katechon.core.db import fermer_pool, reinitialiser_pool
 from katechon.core.etat import (
     WAITRESS_THREADS,
@@ -31,6 +31,7 @@ from katechon.core.etat import (
 )
 from katechon.core.health import _check_greenapi, _self_heal_check, _self_heal_outbox
 from katechon.core.schema import init_db
+from katechon.core.surveillance import signaler_arret
 from katechon.core.socle import (
     HEURE_BACKUP,
     NGROK_DOMAIN,
@@ -60,8 +61,9 @@ from katechon.finance.supervision import (
     zto_supervision_quotidienne,
 )
 from katechon.finance.trust_graph import alerter_risques_bouffage_imminent, lever_pauses_echues
-from katechon.messaging.whatsapp import GREENAPI_INSTANCE_ID, OWNER_WA, _expediteur, _outbox_drain
+from katechon.messaging.whatsapp import GREENAPI_INSTANCE_ID, OWNER_WA, _expediteur, _outbox_drain, vider_expediteurs
 from katechon.handlers.owner import envoyer_releve_fmp_post_bouffage, rapport_groupes_fin_journee
+from katechon.handlers.webhook import reprendre_recus_journalises
 
 __all__ = ["PUBLIC_URL", "detecter_url_publique", "tester_connexion_postgresql",
     "creer_base_postgresql", "demarrer_scheduler", "_demarrage", "_demarrage_lock",
@@ -178,6 +180,8 @@ def demarrer_scheduler():
 
     # ── Outbox drain — réessaie les messages WhatsApp non envoyés ────────
     scheduler.add_job(_outbox_drain,             "interval", seconds=30,  id="outbox_drain")
+    # Reçus acquittés pas encore enregistrés (crash, base indisponible, plafond global)
+    scheduler.add_job(reprendre_recus_journalises, "interval", seconds=30, id="inbox_reprise")
     scheduler.add_job(_purger_sessions_expirees, "interval", minutes=5,   id="purge_sessions")
     scheduler.add_job(_sauvegarder_sessions,     "interval", seconds=60,  id="sessions_backup")
 
@@ -257,10 +261,11 @@ def _arreter_scheduler(scheduler):
 def _shutdown_bot():
     """Appelé par atexit à chaque arrêt — stoppe le scheduler (jobs en cours
     attendus, délai borné), puis ferme le pool DB."""
+    signaler_arret()   # le moniteur externe alerte sans attendre son délai de grâce
     scheduler = _demarrage["scheduler"]
     if scheduler is not None:
         _arreter_scheduler(scheduler)
-    _expediteur.vider(timeout=10)   # laisse partir les messages déjà soumis
+    vider_expediteurs(timeout=10)   # laisse partir les messages déjà soumis (WhatsApp et Telegram)
     if _demarrage.get("sessions_restaurees"):
         _sauvegarder_sessions()     # jamais avant la restauration : la sauvegarde serait écrasée à vide
     fermer_pool()
@@ -295,7 +300,7 @@ def demarrer(servir: bool = True, hote: str = "127.0.0.1", port: Optional[int] =
     from waitress import serve
     log.info(f"🚀 Waitress WSGI — {WAITRESS_THREADS} threads — port {port}")
     serve(app, host=hote, port=port, threads=WAITRESS_THREADS,
-          channel_timeout=120, cleanup_interval=30)
+          channel_timeout=120, cleanup_interval=30, max_request_body_size=MAX_CORPS_REQUETE)
     return scheduler
 
 
@@ -351,6 +356,13 @@ def _initialiser(hote: str, port: int):
     _enregistrer_arret()              # le pool ouvert sera fermé même si la suite échoue
     init_db()
     _restaurer_sessions()
+    # Reçus acquittés avant un arrêt brutal et jamais enregistrés : relancés tout de suite.
+    try:
+        n = reprendre_recus_journalises(au_demarrage=True)
+        if n:
+            log.info(f"✅ {n} reçu(s) journalisé(s) relancé(s) au démarrage.")
+    except Exception as e:
+        log.error(f"❌ Reprise des reçus au démarrage : {e}")
     _demarrage["sessions_restaurees"] = True
     log.info("✅ Base de données v9.18 initialisée.")
 
