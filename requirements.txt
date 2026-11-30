@@ -6,6 +6,6 @@ requests==2.34.2
 Pillow==13.0.0
 pytesseract==0.3.13
 opencv-python==5.1.0.95
-numpy==2.2.5
+numpy==2.4.6
 pdfplumber==0.11.11
 pytest==9.2.0
