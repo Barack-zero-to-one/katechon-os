@@ -255,8 +255,8 @@ def _bot_ajoute_groupe(group_id: str, group_name: str, participants: list = []):
                 + (f"• *FMP (Frais de Maintenance) :* {int(FRAIS_FMP*100)} % par cotisation "
                 f"_(Financement des serveurs ultra-sécurisés)_\n" if FRAIS_FMP > 0 else "")
                 + (
-                f"• *Discipline Collective (Retard) :* {round(IRA_CLIFF_PCT*100)} % de la mise après "
-                f"{IRA_GRACE_MIN} min de retard, +{round(IRA_DAILY_PCT*100)} %/jour "
+                f"• *Discipline Collective (Retard) :* {round(IRA_CLIFF_PCT*100)} % de la mise dès "
+                f"{IRA_GRACE_MIN} min après l'heure limite fixée par l'admin, +{round(IRA_DAILY_PCT*100)} %/jour "
                 f"(plafond {round(IRA_CAP_PCT*100)} %)\n"
                 f"• *Réactivation :* 1 000 FCFA "
                 f"_(Après 48h de suspension sans cotisation et sans avoir prévenu l'Administrateur)_\n"
