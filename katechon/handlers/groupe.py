@@ -111,12 +111,13 @@ def _auto_inscrire_participants(conn, tontine_id: int, participants: list) -> in
 
 @healed()
 def _envoyer_config_dm_admins(admins_list: list, group_id: str, nom_groupe: str,
-                               participants: list = None) -> int:
+                               participants: list = None, inclure_owner: bool = False) -> int:
     """DM la Question 1/3 à chaque admin éligible du groupe et crée sa session config.
-    Retourne le nombre de DMs envoyés."""
+    Le owner est sauté (WhatsApp), sauf inclure_owner : sur Telegram, la personne qui
+    ajoute le bot configure, owner compris. Retourne le nombre de DMs envoyés."""
     sent = 0
     for admin_wa, admin_name in admins_list:
-        if est_owner(admin_wa):
+        if est_owner(admin_wa) and not inclure_owner:
             continue
         prenom = admin_name.split()[0] if admin_name else ""
         salut  = f" {prenom}" if prenom else ""
@@ -506,7 +507,15 @@ def traiter_config_tontine(wa: str, texte: str) -> Optional[str]:
         release_conn(conn)
 
         _t.sleep(2)
-        if data.get("deja_en_cours"):
+        if str(group_id).startswith("tg:"):
+            # Telegram : on poste dans le groupe, puis le lien d'inscription (un membre
+            # Telegram s'inscrit par ce lien, jamais par la liste des participants).
+            _wa_send_group_chatid(group_id, msg_intro_groupe(
+                nom_tontine=group_name, montant=montant, heure_bouffage="17:00",
+                heure_ouverture="05:00", heure_rappel="14:00", heure_limite="18:00",
+                numero_collecte=num))
+            publier_lien_inscription(group_id, tontine_id, group_name, wa_norm)
+        elif data.get("deja_en_cours"):
             participants = data.get("participants") or _greenapi_get_group_members(group_id)
             inscrits = 0
             if participants:
@@ -742,6 +751,12 @@ def _traiter_commande_groupe(wa: str, texte: str, group_id: str, group_name: str
             wa_groupe(group_id, rep)
         return
 
+    # Lien d'inscription Telegram : tout membre du groupe peut le redemander (il est fait
+    # pour être partagé et ne vaut que pour cette tontine).
+    if cmd in ("lien", "link") and str(group_id).startswith("tg:"):
+        publier_lien_inscription(group_id, tontine["id"], tontine["nom"])
+        return
+
     if not est_admin(wa) and not est_owner(wa):
         return
 
@@ -754,6 +769,24 @@ def _traiter_commande_groupe(wa: str, texte: str, group_id: str, group_name: str
         rep = _groupe_rappel_manuel(wa, group_id)
         if rep:
             wa_groupe(group_id, rep)
+
+
+def publier_lien_inscription(group_id: str, tontine_id: int, nom: str, admin_wa: str = None) -> bool:
+    """Poste le lien d'inscription Telegram de la tontine dans son groupe (et à l'admin
+    en privé). Lien signé pour cette seule tontine : il est fait pour être partagé."""
+    from katechon.messaging.telegram import lien_inscription
+    lien = lien_inscription(tontine_id)
+    if not lien:
+        log.warning(f"⚠️ Lien d'inscription indisponible pour {nom} (getMe) : à redemander avec /lien")
+        return False
+    texte = (f"🔗 *Inscription — {nom}*\n\n"
+             f"Pour rejoindre la tontine, cliquez sur ce lien puis suivez les étapes en privé :\n"
+             f"{lien}\n\n"
+             f"_Katechon OS — BADF Ltd_")
+    _wa_send_group_chatid(group_id, texte)
+    if admin_wa:
+        wa_prive(admin_wa, texte)
+    return True
 
 
 def _groupe_rappel_manuel(wa_admin: str, group_id: str) -> str:

@@ -31,11 +31,11 @@ from katechon.core.langue import definir_langue, langue_de, langue_ou_fr, lire_c
 from katechon.messaging.i18n import t
 from katechon.core.socle import (_replay_guard, est_owner, est_telegram, inscrire_dans_tontine,
                                  lire_numero_momo, normaliser_numero)
-from katechon.handlers.groupe import _est_nom_valide
+from katechon.handlers.groupe import _envoyer_config_dm_admins, _est_nom_valide
 from katechon.handlers.webhook import traiter_message
 from katechon.messaging.canal import MessageEntrant
 from katechon.messaging.telegram import VALEUR_BOUTON, lire_code, repondre_bouton, telecharger
-from katechon.messaging.whatsapp import wa_prive
+from katechon.messaging.whatsapp import _wa_send_group_chatid, wa_owner, wa_prive
 from katechon.security import webhook_security as ws
 
 __all__ = ["webhook_telegram", "register_telegram"]
@@ -204,7 +204,10 @@ def _bot_ajoute_groupe(evenement: dict):
     par = normaliser_numero(f"tg:{(evenement.get('from') or {}).get('id', '')}")
     conn = get_conn()
     try:
-        tontine = fetchone(conn, """SELECT id FROM tontines
+        # Groupe déjà relié à une tontine : rien à refaire (une nouvelle configuration
+        # écraserait la tontine existante par son ON CONFLICT).
+        deja_relie = fetchone(conn, "SELECT id FROM tontines WHERE whatsapp_groupe=%s", (group_id,))
+        tontine = None if deja_relie else fetchone(conn, """SELECT id FROM tontines
                                     WHERE nom=%s AND (whatsapp_groupe IS NULL OR whatsapp_groupe='')""", (titre,))
         autorise = tontine and est_telegram(par) and (est_owner(par) or fetchone(conn,
             "SELECT 1 AS x FROM admins_groupe WHERE tontine_id=%s AND whatsapp=%s", (tontine["id"], par)))
@@ -217,6 +220,23 @@ def _bot_ajoute_groupe(evenement: dict):
         log_audit("TELEGRAM_GROUPE_REFUSE", f"{titre} → {group_id} : ajouté par {par}, ni admin ni owner")
     elif autorise:
         log_audit("TELEGRAM_GROUPE_RELIE", f"{titre} → {group_id} par {par}")
+    elif not deja_relie and est_telegram(par):
+        _configurer_nouveau_groupe(group_id, titre, par, (evenement.get("from") or {}).get("first_name", ""))
+
+
+def _configurer_nouveau_groupe(group_id: str, titre: str, par: str, prenom: str):
+    """Groupe inconnu : comme sur WhatsApp, la configuration se fait en privé avec la
+    personne qui a ajouté le bot (owner compris), puis le lien d'inscription est publié."""
+    _wa_send_group_chatid(group_id,
+        "🔧 *Configuration Katechon OS en cours...*\n"
+        "L'administrateur reçoit les instructions en message privé.\n\n"
+        "Rien reçu ? Ouvrez le bot en privé, appuyez sur *Démarrer*, puis retirez-moi "
+        "et rajoutez-moi au groupe.\n\n"
+        "_Katechon OS - BADF Ltd_")
+    envoyes = _envoyer_config_dm_admins([(par, prenom)], group_id, titre, [], inclure_owner=True)
+    if not est_owner(par):
+        wa_owner(f"NOUVEAU GROUPE TELEGRAM : *{titre}*\nConfiguration envoyée en privé à {par}.\nID : {group_id}")
+    log_audit("TELEGRAM_GROUPE_CONFIG", f"{titre} → {group_id} : configuration par {par} ({envoyes} DM)")
 
 
 def _plus_grande_photo(photos):

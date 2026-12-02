@@ -35,6 +35,7 @@ import requests
 from katechon.messaging import canal
 
 __all__ = ["TelegramCanal", "actif", "telecharger", "code_invitation", "lire_code", "boutons",
+           "nom_du_bot", "lien_inscription",
            "repondre_bouton", "VALEUR_BOUTON"]
 
 log = logging.getLogger("BarackCorp")
@@ -70,6 +71,32 @@ def _vers_html(texte: str) -> str:
 _LIGNE_MENU = re.compile(r"^\s*((?:[0-9]\ufe0f?\u20e3)+|\U0001f51f)\s*(.*)$")
 VALEUR_BOUTON = re.compile(r"[0-9]{1,2}|OUI|NON|YES|NO")    # callback_data : 1 à 64 octets
 _LIBELLE_MAX = 60
+
+
+_NOM_DU_BOT = None
+
+
+def nom_du_bot():
+    """Le nom d'utilisateur du bot (getMe), demandé une fois puis gardé. None si
+    Telegram est désactivé ou injoignable : on réessaiera au prochain appel."""
+    global _NOM_DU_BOT
+    if _NOM_DU_BOT or not actif():
+        return _NOM_DU_BOT
+    try:
+        r = _appel("getMe", {}, delai=10)
+        nom = (r.json().get("result") or {}).get("username") if r.ok else None
+    except (requests.RequestException, ValueError) as e:
+        log.warning(f"⚠️ Telegram getMe impossible ({e})")
+        return None
+    if nom:
+        _NOM_DU_BOT = nom
+    return _NOM_DU_BOT
+
+
+def lien_inscription(tontine_id: int):
+    """Le lien t.me qui inscrit un membre dans cette tontine, ou None."""
+    nom = nom_du_bot()
+    return f"https://t.me/{nom}?start={code_invitation(tontine_id)}" if nom else None
 
 
 def boutons(texte: str):
