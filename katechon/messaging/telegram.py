@@ -121,6 +121,33 @@ def boutons(texte: str):
     return {"inline_keyboard": rangs} if rangs else None
 
 
+_SEPARATEUR = re.compile(r"^\s*[━─]+\s*$")
+# Consignes « tapez le numéro » : sans objet quand les choix sont des boutons.
+_CONSIGNE_NUMERO = re.compile(r"tapez le num[ée]ro|type the number|r[ée]pondez 1 ou 2|reply 1 or 2", re.I)
+
+
+def sans_lignes_de_menu(texte: str) -> str:
+    """Le texte d'un menu sans ses lignes numérotées (« 1️⃣ … ») ni leurs sous-lignes
+    (« └ … ») : sur Telegram, les boutons les remplacent ; les afficher aussi ferait
+    doublon. Deux séparateurs qui se suivent n'en font plus qu'un."""
+    lignes, sortie = (texte or "").split("\n"), []
+    for ligne in lignes:
+        if _LIGNE_MENU.match(ligne) or ligne.strip().startswith("└") or _CONSIGNE_NUMERO.search(ligne):
+            continue
+        if not ligne.strip() and sortie and not sortie[-1].strip():
+            continue                                    # pas deux lignes vides de suite
+        if _SEPARATEUR.match(ligne):
+            precedentes = [x for x in sortie if x.strip()]
+            if precedentes and _SEPARATEUR.match(precedentes[-1]):
+                while sortie and not sortie[-1].strip():
+                    sortie.pop()
+                continue
+        sortie.append(ligne)
+    while sortie and (not sortie[-1].strip() or _SEPARATEUR.match(sortie[-1])):
+        sortie.pop()                                    # rien d'orphelin en fin de message
+    return "\n".join(sortie).strip("\n")
+
+
 def repondre_bouton(callback_id, chat_id, message_id):
     """Arrête le sablier du bouton (answerCallbackQuery) et retire le clavier du
     message touché (editMessageReplyMarkup sans reply_markup). Au mieux : un échec
@@ -194,8 +221,10 @@ class TelegramCanal(canal.Canal):
         except ValueError:
             log.warning(f"⚠️ Telegram : adresse invalide {adresse!r}, message abandonné")
             return True
-        morceaux = _decouper(texte)
         clavier = boutons(texte) if chat_id > 0 else None      # jamais de boutons en groupe
+        if clavier and any(b["callback_data"].isdigit() for rang in clavier["inline_keyboard"] for b in rang):
+            texte = sans_lignes_de_menu(texte)                  # les boutons remplacent la liste
+        morceaux = _decouper(texte)
         for i, morceau in enumerate(morceaux):
             dernier = i == len(morceaux) - 1
             ok = self._envoyer_morceau(adresse, chat_id, morceau, "\n".join(morceaux[i:]),

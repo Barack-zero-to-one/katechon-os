@@ -476,6 +476,7 @@ def traiter_config_tontine(wa: str, texte: str) -> Optional[str]:
             sess["etape"], sess["data"] = "collecte_ok", data
             return (f"Numéro de collecte : *{data['collecte']}*\n"
                     "C'est le numéro où les membres enverront l'argent.\n\n"
+                    "Êtes-vous sûr que c'est ce numéro ?\n"
                     "Répondez *OUI* pour confirmer, ou envoyez le bon numéro.")
 
         with _sessions_lock:

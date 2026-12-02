@@ -73,7 +73,7 @@ def msg_intro_groupe(nom_tontine: str, montant: int,
     return (
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"🏛️ *KATECHON OS — BADF Ltd*\n"
-        f"   *Katechon OS v9 — Plateforme de Gestion de Tontine*\n"
+        f"   *Katechon OS v9 — Protocole financier*\n"
         f"   *Cameroun 🇨🇲 | Conformité COBAC R-2019/01 | ANIF*\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
         f"📋 *RÈGLEMENT INTÉRIEUR — {nom_tontine}*\n\n"
@@ -142,7 +142,7 @@ def msg_dm_admin_bienvenue(nom_tontine: str) -> str:
     """
     return (
         f"👋 *Bonjour, administrateur de {nom_tontine}*\n\n"
-        f"Je suis *Katechon OS*, votre assistant de gestion de tontine — BADF Ltd.\n\n"
+        f"Je suis *Katechon OS*, le protocole financier de votre tontine — BADF Ltd.\n\n"
         f"Avant de commencer, voici exactement ce que vous devez faire "
         f"et ce que je fais à votre place.\n\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
