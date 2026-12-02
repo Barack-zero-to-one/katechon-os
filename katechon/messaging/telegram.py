@@ -34,7 +34,8 @@ import requests
 
 from katechon.messaging import canal
 
-__all__ = ["TelegramCanal", "actif", "telecharger", "code_invitation", "lire_code"]
+__all__ = ["TelegramCanal", "actif", "telecharger", "code_invitation", "lire_code", "boutons",
+           "repondre_bouton", "VALEUR_BOUTON"]
 
 log = logging.getLogger("BarackCorp")
 
@@ -60,6 +61,52 @@ def _vers_html(texte: str) -> str:
     t = re.sub(r"\*([^*\n]+)\*", r"<b>\1</b>", t)
     t = re.sub(r"(?<![\w])_([^_\n]+)_(?![\w])", r"<i>\1</i>", t)
     return t
+
+
+# ── Boutons inline ───────────────────────────────────────────────────────────
+# Un message privé qui liste des choix numérotés (« 1️⃣ … », « 1️⃣1️⃣ … », « 🔟 … »)
+# ou qui demande *OUI* / *YES* porte des boutons. La valeur d'un bouton est
+# exactement ce que le membre taperait : un clic est traité comme ce texte.
+_LIGNE_MENU = re.compile(r"^\s*((?:[0-9]\ufe0f?\u20e3)+|\U0001f51f)\s*(.*)$")
+VALEUR_BOUTON = re.compile(r"[0-9]{1,2}|OUI|NON|YES|NO")    # callback_data : 1 à 64 octets
+_LIBELLE_MAX = 60
+
+
+def boutons(texte: str):
+    """Le clavier inline (reply_markup) pour ce texte, ou None."""
+    rangs = []
+    for ligne in (texte or "").split("\n"):
+        m = _LIGNE_MENU.match(ligne)
+        if not m:
+            continue
+        num = "10" if m.group(1) == "\U0001f51f" else re.sub(r"[^0-9]", "", m.group(1))
+        libelle = re.sub(r"[*_]", "", m.group(2)).strip()
+        rangs.append([{"text": f"{num} · {libelle}"[:_LIBELLE_MAX] if libelle else num, "callback_data": num}])
+    if len(rangs) < 2:          # une seule ligne numérotée n'est pas un choix
+        rangs = []
+    if "*OUI*" in (texte or ""):
+        rang = [{"text": "OUI", "callback_data": "OUI"}]
+        if "NON [raison]" not in texte:     # un rejet d'argent se tape, avec sa raison
+            rang.append({"text": "NON", "callback_data": "NON"})
+        rangs.append(rang)
+    elif "*YES*" in (texte or ""):
+        rangs.append([{"text": "YES", "callback_data": "YES"}, {"text": "NO", "callback_data": "NO"}])
+    return {"inline_keyboard": rangs} if rangs else None
+
+
+def repondre_bouton(callback_id, chat_id, message_id):
+    """Arrête le sablier du bouton (answerCallbackQuery) et retire le clavier du
+    message touché (editMessageReplyMarkup sans reply_markup). Au mieux : un échec
+    ne change rien au traitement du clic."""
+    if not actif():
+        return
+    try:
+        if callback_id:
+            _appel("answerCallbackQuery", {"callback_query_id": str(callback_id)}, delai=5)
+        if chat_id and message_id:
+            _appel("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": message_id}, delai=5)
+    except requests.RequestException as e:
+        log.warning(f"⚠️ Telegram : réponse au bouton impossible ({e})")
 
 
 def _taille(texte: str) -> int:
@@ -121,8 +168,11 @@ class TelegramCanal(canal.Canal):
             log.warning(f"⚠️ Telegram : adresse invalide {adresse!r}, message abandonné")
             return True
         morceaux = _decouper(texte)
+        clavier = boutons(texte) if chat_id > 0 else None      # jamais de boutons en groupe
         for i, morceau in enumerate(morceaux):
-            ok = self._envoyer_morceau(adresse, chat_id, morceau, "\n".join(morceaux[i:]))
+            dernier = i == len(morceaux) - 1
+            ok = self._envoyer_morceau(adresse, chat_id, morceau, "\n".join(morceaux[i:]),
+                                       clavier if dernier else None)
             if ok is not None:
                 if ok is False and i > 0:
                     # Les morceaux déjà partis ne sont jamais renvoyés : seul le
@@ -132,15 +182,16 @@ class TelegramCanal(canal.Canal):
                 return ok
         return True
 
-    def _envoyer_morceau(self, adresse, chat_id, morceau, reste):
+    def _envoyer_morceau(self, adresse, chat_id, morceau, reste, clavier=None):
         """None si le morceau est parti ; sinon le résultat final de envoyer()."""
+        extra = {"reply_markup": clavier} if clavier else {}
         try:
             r = _appel("sendMessage", {"chat_id": chat_id, "text": _vers_html(morceau),
-                                       "parse_mode": "HTML", "disable_web_page_preview": True})
+                                       "parse_mode": "HTML", "disable_web_page_preview": True, **extra})
             if r.status_code == 400 and "parse entities" in _description(r):
                 # HTML refusé (balises mal imbriquées) : le texte brut passe toujours.
                 r = _appel("sendMessage", {"chat_id": chat_id, "text": morceau,
-                                           "disable_web_page_preview": True})
+                                           "disable_web_page_preview": True, **extra})
         except (requests.ConnectionError, requests.Timeout):
             return False
         parametres = _parametres(r)
