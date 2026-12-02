@@ -285,6 +285,7 @@ def _bot_ajoute_groupe(group_id: str, group_name: str, participants: list = []):
             heure_rappel    = tontine.get("heure_rappel",    "14:00") or "14:00",
             heure_limite    = tontine.get("heure_limite",    "18:00") or "18:00",
             numero_collecte = admin.get("numero_collecte", "") if admin else "",
+            caution_pct     = tontine.get("caution_pourcent", 10),
         ))
         _t.sleep(2)
         _wa_send_group_chatid(group_id, msg_kyc_groupe(tontine["nom"]))
@@ -719,6 +720,7 @@ def _traiter_commande_groupe(wa: str, texte: str, group_id: str, group_name: str
                 heure_ouverture = tontine.get("heure_ouverture", "05:00") or "05:00",
                 heure_rappel    = tontine.get("heure_rappel",    "14:00") or "14:00",
                 heure_limite    = tontine.get("heure_limite",    "18:00") or "18:00",
+                caution_pct     = tontine.get("caution_pourcent", 10),
             )
         else:
             msg = MSG_INTRO_GROUPE

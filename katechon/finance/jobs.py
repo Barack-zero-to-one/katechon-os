@@ -735,7 +735,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
     # Résumé déductions pour l'admin
     deductions_txt = f"  Cagnotte brute      : *{montant_brut:,} FCFA*\n"
     if caution_mont > 0:
-        deductions_txt += f"  Caution 10%         : *-{caution_mont:,} FCFA*\n"
+        deductions_txt += f"  {f'Caution {caution_pct}%':<20}: *-{caution_mont:,} FCFA*\n"
     if total_ira > 0:
         deductions_txt += f"  Pénalités IRA       : *-{total_ira:,} FCFA*\n"
     if dette_cotis > 0:
@@ -801,7 +801,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
     bordereau = _t("bord.tete", lang, membre=passage["nom_complet"], nom=t["nom"],
                    cycle=t.get("cycle_actuel", 1), brut=montant_brut)
     if caution_mont > 0:
-        bordereau += _t("bord.caution", lang, caution=caution_mont)
+        bordereau += _t("bord.caution", lang, caution=caution_mont, pct=caution_pct)
     if total_ira > 0:
         bordereau += _t("bord.ira", lang, ira=total_ira)
     if dette_cotis > 0:

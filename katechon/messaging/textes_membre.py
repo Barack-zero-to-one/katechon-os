@@ -139,7 +139,7 @@ FR_MEMBRE = {
                   "*{membre}*\n"
                   "{nom} — Cycle {cycle}\n\n"
                   "💰 *Cagnotte brute* : *{brut:,} FCFA*\n"),
-    "bord.caution": ("\n🔒 *Caution 10%* : -{caution:,} FCFA\n"
+    "bord.caution": ("\n🔒 *Caution {pct}%* : -{caution:,} FCFA\n"
                      "   _Cette caution n'est pas perdue._\n"
                      "   _Elle vous sera rendue intégralement_\n"
                      "   _à la fin du cycle si vous continuez_\n"
@@ -361,7 +361,7 @@ EN_MEMBRE = {
                   "*{membre}*\n"
                   "{nom} — Cycle {cycle}\n\n"
                   "💰 *Gross pot*: *{brut:,} FCFA*\n"),
-    "bord.caution": ("\n🔒 *10% deposit*: -{caution:,} FCFA\n"
+    "bord.caution": ("\n🔒 *{pct}% deposit*: -{caution:,} FCFA\n"
                      "   _This deposit is not lost._\n"
                      "   _It will be returned to you in full_\n"
                      "   _at the end of the cycle if you keep_\n"
