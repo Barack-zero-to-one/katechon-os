@@ -61,6 +61,8 @@ from katechon.finance.trust_graph import (
     message_pause_refusee,
 )
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_kick_membre, wa_owner, wa_prive
+from katechon.core.langue import langue_de, langue_ou_fr, langue_tontine
+from katechon.messaging.i18n import t as _t
 
 __all__ = ["kick_membre_si_bot_admin", "wa_mentionner_retardataires",
     "_passer_a_cotisation_suivante", "traiter_menu_admin"]
@@ -129,18 +131,9 @@ def wa_mentionner_retardataires(nom_groupe: str, retardataires: list,
                                  tontine: dict, heure: str):
     """Rappel aux non-cotisants — envoi DM individuel."""
     for r in retardataires:
-        msg = (
-            f"⏰ *RAPPEL COTISATION — {tontine['nom']}*\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"Bonjour *{r['nom_complet']}*,\n\n"
-            f"Votre cotisation de *{tontine['montant_place']:,} FCFA* "
-            f"n'a pas encore été enregistrée.\n\n"
-            f"📸 Effectuez votre virement vers le numéro de votre admin,\n"
-            f"   puis envoyez le *screenshot de confirmation* dans le groupe.\n\n"
-            f"⏱ Heure limite : *{tontine['heure_limite']}*\n"
-            f"💸 Passé ce délai : IRA *{int(IRA_CLIFF_PCT*100)}% de la mise* dès le retard "
-            f"+{int(IRA_DAILY_PCT*100)}%/jour (plafond {int(IRA_CAP_PCT*100)}%)"
-        )
+        msg = _t("cotis.rappel", langue_ou_fr(r["whatsapp"]), nom=tontine["nom"], membre=r["nom_complet"],
+                 montant=tontine["montant_place"], h_lim=tontine["heure_limite"],
+                 pct=int(IRA_CLIFF_PCT*100), pct_jour=int(IRA_DAILY_PCT*100), plafond=int(IRA_CAP_PCT*100))
         wa_prive(r["whatsapp"], msg, wa_dispatch.PRIORITE_DIFFUSION)
 
 
@@ -656,12 +649,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             log_audit("CASHOUT_FORCE",
                       f"{expire['nom_complet']} | {ac_rec['montant_net']:,} FCFA → {numero}", wa)
             # Notifier le bénéficiaire
-            wa_prive(expire["whatsapp"],
-                f"✅ *VIREMENT EFFECTUÉ — {tnom}*\n\n"
-                f"*{ac_rec['montant_net']:,} FCFA* ont été envoyés sur *{numero}*\n"
-                f"Réf : `{cashout_ref}`\n\n"
-                f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
-            )
+            wa_prive(expire["whatsapp"], _t("bouf.vire_force", langue_ou_fr(expire["whatsapp"]), nom=tnom,
+                                            montant=ac_rec["montant_net"], numero=numero, ref=cashout_ref))
             sess["etape"] = "menu"
             return (
                 f"✅ *Cashout forcé effectué*\n\n"
@@ -787,12 +776,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         conn.commit()
         release_conn(conn)
         log_audit("SUSPENSION", f"{d['susp_nom']} — {raison}", d["susp_wa"])
-        wa_prive(d["susp_wa"],
-            f"🔴 *COMPTE SUSPENDU — BARACK CORP*\n"
-            f"Raison : {raison}\n"
-            f"Régularisez votre situation (réactivation : {FRAIS_REACTIV:,} FCFA).\n"
-            f"Payez le code *REACTIV* pour réactiver votre compte."
-        )
+        wa_prive(d["susp_wa"], _t("compte.suspendu_admin", langue_ou_fr(d["susp_wa"]),
+                                  raison=raison, frais=FRAIS_REACTIV))
         sess["etape"] = "menu"
         return f"✅ *{d['susp_nom']}* suspendu. Raison : {raison}"
 
@@ -858,7 +843,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             return (f"✅ Suspension de *{m['nom_complet']}* levée dans *{tnom}*.\n"
                     f"⚠️ Il reste bloqué sur tout le réseau (messages refusés) tant qu'une autre tontine "
                     f"n'a pas levé sa propre suspension.")
-        wa_prive(num, "✅ *Compte réactivé — Barack Corp*\nBienvenue de retour !")
+        wa_prive(num, _t("compte.reactive", langue_ou_fr(num)))
         return f"✅ *{m['nom_complet']}* réactivé."
 
     # ── Option 6 : Historique complet membre ──────────────────────────────
@@ -1015,10 +1000,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             conn.commit()
         finally:
             release_conn(conn)
-        wa_prive(d["cas_wa"],
-            f"⏸️ *PAUSE ACCORDÉE — {tnom}*\n"
-            f"Votre cotisation est suspendue jusqu'au *{texte}*.\n"
-            f"Reprise automatique à cette date.")
+        wa_prive(d["cas_wa"], _t("cas.pause", langue_ou_fr(d["cas_wa"]), nom=tnom, date=texte))
         sess["etape"] = "menu"
         return f"✅ Pause accordée à *{d['cas_mbr_nom']}* jusqu'au {texte}."
 
@@ -1053,10 +1035,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
           (d["cas_mbr_id"], tid, nb, mont, wa))
         conn.commit()
         release_conn(conn)
-        wa_prive(d["cas_wa"],
-            f"📅 *ÉCHELONNEMENT ACCORDÉ — {tnom}*\n"
-            f"{nb} tranches de *{mont:,} FCFA*\n"
-            f"Payez chaque tranche via le code habituel.")
+        wa_prive(d["cas_wa"], _t("cas.echelonnement", langue_ou_fr(d["cas_wa"]), nom=tnom, nb=nb, montant=mont))
         sess["etape"] = "menu"
         return f"✅ Échelonnement : *{d['cas_mbr_nom']}* — {nb}×{mont:,} FCFA."
 
@@ -1101,10 +1080,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
           (d["cas_mbr_id"], tid, m2["id"], wa))
         conn.commit()
         release_conn(conn)
-        wa_prive(num2,
-            f"🔄 *CESSION DE PLACE — {tnom}*\n"
-            f"La place de *{d['cas_mbr_nom']}* vous a été cédée.\n"
-            f"Vous figurez maintenant dans l'ordre de bouffage.")
+        wa_prive(num2, _t("cas.cession", langue_ou_fr(num2), nom=tnom, cedant=d["cas_mbr_nom"]))
         sess["etape"] = "menu"
         return (
             f"✅ Cession effectuée :\n"
@@ -1152,9 +1128,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
           (d["cas_mbr_id"], tid, f"Type: {t}", wa))
         conn.commit()
         release_conn(conn)
-        wa_prive(d["cas_wa"],
-            f"✳️ *EXONÉRATION ACCORDÉE — {tnom}*\n"
-            f"Vos pénalités dans *{tnom}* ont été effacées par l'administration.")
+        wa_prive(d["cas_wa"], _t("cas.exoneration", langue_ou_fr(d["cas_wa"]), nom=tnom))
         sess["etape"] = "menu"
         return f"✅ Exonération accordée à *{d['cas_mbr_nom']}*."
 
@@ -1302,9 +1276,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 log.error(f"❌ ajout membre existant {mid} → tontine {tid} : {e}")
                 return "❌ Inscription impossible pour le moment. Réessayez plus tard."
             log_audit("INSCRIPTION_MANUELLE", f"Membre {mid} → tontine {tid}", wa)
-            wa_prive(num,
-                f"👋 Bienvenue dans *{tnom}* !\n"
-                f"Vous avez été ajouté à cette tontine par un admin.")
+            wa_prive(num, _t("ajout.existant", langue_de(num) or langue_tontine(tid), nom=tnom))
             return f"✅ Membre existant (ID:{mid}) inscrit dans *{tnom}*."
         kyc_hash = hashlib.sha256(f"{nom}{num}MANUEL".encode()).hexdigest()
         cur = q(conn, """INSERT INTO membres (nom_complet, kyc_hash, whatsapp, adhesion_payee, statut_global)
@@ -1323,11 +1295,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 log.error(f"❌ ajout nouveau membre {mid} → tontine {tid} : {e}")
             raison = str(e) if isinstance(e, ValueError) else "erreur technique, réessayez plus tard"
             return f"❌ {nom} ({num}) est enregistré mais pas inscrit dans *{tnom}* : {raison}"
-        wa_prive(num,
-            f"👋 Bienvenue *{nom}* dans Barack Corp !\n"
-            f"Un admin vous a ajouté à la tontine *{tnom}*.\n"
-            f"Complétez votre KYC en tapant *menu*."
-        )
+        wa_prive(num, _t("ajout.nouveau", langue_de(num) or langue_tontine(tid), membre=nom, nom=tnom))
         sess["etape"] = "menu"
         return f"✅ *{nom}* ({num}) ajouté et inscrit dans *{tnom}*. ID:{mid}"
 

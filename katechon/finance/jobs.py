@@ -49,6 +49,8 @@ from katechon.finance.trust_graph import (_update_score_confiance, calculer_scor
                                           enregistrer_issue, journaliser_score, probabilite_mesuree, texte_faits,
                                           argent_en_jeu, texte_argent)
 from katechon.messaging.messages import MSG_DISSUASION
+from katechon.core.langue import langue_ou_fr
+from katechon.messaging.i18n import t as _t
 from katechon.messaging.whatsapp import (
     _wa_send_groupe,
     wa_admins_tontine,
@@ -132,17 +134,13 @@ def traiter_bouffages_suspects_expires():
             # Calcul
             if montant_caution >= total_dettes:
                 solde_membre  = montant_caution - total_dettes
-                couverture_txt = (
-                    f"Caution ({montant_caution:,} FCFA) couvre toutes les dettes.\n"
-                    f"Reversé au membre : *{solde_membre:,} FCFA*"
-                )
+                couverture = ("caution.couvre_tout", {"caution": montant_caution, "solde": solde_membre})
+                couverture_txt = _t(couverture[0], "fr", **couverture[1])
             else:
                 solde_membre     = 0
                 dette_residuelle = total_dettes - montant_caution
-                couverture_txt   = (
-                    f"Caution ({montant_caution:,} FCFA) couvre partiellement.\n"
-                    f"Dette résiduelle enregistrée : *{dette_residuelle:,} FCFA*"
-                )
+                couverture = ("caution.couvre_partiel", {"caution": montant_caution, "reste": dette_residuelle})
+                couverture_txt = _t(couverture[0], "fr", **couverture[1])
 
             # Saisir la caution
             if caution:
@@ -218,17 +216,9 @@ def traiter_bouffages_suspects_expires():
             )
 
             # Notifier le membre
-            wa_prive(p["whatsapp"],
-                f"⚖️ *DÉCISION ADMINISTRATIVE — {p['tontine_nom']}*\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                f"Votre bouffage a été suspendu pour comportement suspect "
-                f"et n'a pas été débloqué par l'administration.\n\n"
-                f"Vos dettes ont été prélevées sur votre caution.\n"
-                f"{couverture_txt}\n\n"
-                f"Votre compte est suspendu. Contactez votre admin "
-                f"pour régulariser votre situation.\n\n"
-                f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
-            )
+            lang = langue_ou_fr(p["whatsapp"], conn)
+            wa_prive(p["whatsapp"], _t("caution.decision_suspect", lang, nom=p["tontine_nom"],
+                                       couverture=_t(couverture[0], lang, **couverture[1])))
 
             log_audit("BOUFFAGE_SUSPECT_TRAITE",
                       f"{p['nom_complet']} | {p['tontine_nom']} | "
@@ -807,41 +797,16 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
 
     # ── Bordereau transparent au bénéficiaire AVANT le virement ──────
     # Le membre voit le calcul ligne par ligne. Diminue 80% des contestations.
-    bordereau = (
-        f"🧾 *BORDEREAU DE BOUFFAGE*\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"*{passage['nom_complet']}*\n"
-        f"{t['nom']} — Cycle {t.get('cycle_actuel', 1)}\n\n"
-        f"💰 *Cagnotte brute* : *{montant_brut:,} FCFA*\n"
-    )
+    lang = langue_ou_fr(passage["whatsapp"], conn)
+    bordereau = _t("bord.tete", lang, membre=passage["nom_complet"], nom=t["nom"],
+                   cycle=t.get("cycle_actuel", 1), brut=montant_brut)
     if caution_mont > 0:
-        bordereau += (
-            f"\n🔒 *Caution 10%* : -{caution_mont:,} FCFA\n"
-            f"   _Cette caution n'est pas perdue._\n"
-            f"   _Elle vous sera rendue intégralement_\n"
-            f"   _à la fin du cycle si vous continuez_\n"
-            f"   _à cotiser jusqu'au bout._\n"
-        )
+        bordereau += _t("bord.caution", lang, caution=caution_mont)
     if total_ira > 0:
-        bordereau += (
-            f"\n⏰ *Pénalités IRA* : -{total_ira:,} FCFA\n"
-            f"   _150 FCFA × jours de retard accumulés_\n"
-            f"   _sur vos cotisations passées._\n"
-        )
+        bordereau += _t("bord.ira", lang, ira=total_ira)
     if dette_cotis > 0:
-        bordereau += (
-            f"\n📋 *Cotisations manquantes* : -{dette_cotis:,} FCFA\n"
-            f"   _{cotis_manquantes} cotisation(s) non payée(s)_\n"
-            f"   _× {t['montant_place']:,} FCFA chacune._\n"
-        )
-    bordereau += (
-        f"\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"💵 *NET À RECEVOIR : {montant_net:,} FCFA*\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"L'administrateur va vous virer ce montant\n"
-        f"sur votre Mobile Money dans les prochaines heures.\n\n"
-        f"_TontineBot Pro — BADF Ltd_"
-    )
+        bordereau += _t("bord.cotis", lang, dette=dette_cotis, nb=cotis_manquantes, mise=t["montant_place"])
+    bordereau += _t("bord.pied", lang, net=montant_net)
     wa_prive(passage["whatsapp"], bordereau)
 
     # Annonce dans le groupe (sans montant — discrétion)
@@ -1076,13 +1041,8 @@ def verifier_suspensions_retard():
                                    VALUES (%s,%s,'Suspension_72h','Suspension auto — récidive retard')""",
                           (m["id"], t["id"]))
                         conn.commit()
-                        wa_prive(m["whatsapp"],
-                            f"🔴 *COMPTE SUSPENDU — {t['nom']}*\n\n"
-                            f"Vous n'avez pas cotisé depuis plus de 72h.\n\n"
-                            f"Pour vous réactiver, payez *{FRAIS_REACTIV:,} FCFA*\n"
-                            f"Code : *REACTIV*\n\n"
-                            f"⚠️ Sans régularisation sous 48h, votre caution sera saisie."
-                        )
+                        wa_prive(m["whatsapp"], _t("compte.suspendu_retard", langue_ou_fr(m["whatsapp"], conn),
+                                                   nom=t["nom"], frais=FRAIS_REACTIV))
                         if t.get("whatsapp_groupe"):
                             wa_groupe(t["whatsapp_groupe"],
                                 f"🔴 *{t['nom']} — SUSPENSION*\n\n"
@@ -1180,11 +1140,7 @@ def detecter_fugitifs():
                                       {"jours_sans_cotiser": jours, "montant_du": montant_du})
                     conn.commit()
                     wa_prive(m["whatsapp"],
-                        f"🔴 *COMPTE BLOQUÉ — BADF Ltd*\n"
-                        f"Tontine : {t['nom']}\n"
-                        f"Non-paiement depuis *{jours} jours* après bouffage.\n"
-                        f"Dû : *{montant_du:,} FCFA*\n\n"
-                        f"Votre caution sera saisie sous 24h.\n\n"
+                        _t("compte.bloque", langue_ou_fr(m["whatsapp"], conn), nom=t["nom"], jours=jours, du=montant_du)
                         + MSG_DISSUASION)
                     wa_admins_tontine(t["id"],
                         f"🚨 *FUGITIF BLOQUÉ — {t['nom']}*\n"
@@ -1210,12 +1166,8 @@ def detecter_fugitifs():
                       (m["id"], t["id"], jours, montant_du))
                     _update_score_confiance(conn, m["id"], delta=-10, raison="Avertissement 1 — retard cotisation post-bouffage")
                     conn.commit()
-                    wa_prive(m["whatsapp"],
-                        f"⚠️ *AVERTISSEMENT — BARACK CORP*\n"
-                        f"Tontine : {t['nom']}\n"
-                        f"Vous n'avez pas cotisé depuis {jours}j après votre bouffage.\n"
-                        f"Dû : *{montant_du:,} FCFA*\n\n"
-                        f"Contactez votre admin pour régulariser votre situation.")
+                    wa_prive(m["whatsapp"], _t("compte.avertissement", langue_ou_fr(m["whatsapp"], conn),
+                                               nom=t["nom"], jours=jours, du=montant_du))
     except Exception as e:
         log.error(f"❌ detecter_fugitifs : {e}")
     finally:

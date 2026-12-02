@@ -35,6 +35,8 @@ from katechon.core.socle import (
     valider_numero_cameroun,
 )
 from katechon.messaging.whatsapp import wa_admins_tontine, wa_groupe, wa_owner, wa_prive, wa_quitter_groupe
+from katechon.core.langue import langue_ou_fr
+from katechon.messaging.i18n import t as _t
 from katechon.finance.trust_graph import enregistrer_issue
 
 __all__ = ["cotisations_manquantes_du_cycle", "hash_screenshot", "screenshot_deja_utilise", "enregistrer_screenshot",
@@ -431,14 +433,9 @@ def confirmer_cotisation(conn, cotis_id: int, admin_wa: str) -> dict:
         "FROM tontines WHERE id=%s", (cotis["tontine_id"],))
 
     if membre and tontine:
-        wa_prive(membre["whatsapp"],
-            f"✅ *COTISATION CONFIRMÉE — {tontine['nom']}*\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-            f"Bonjour *{membre['nom_complet']}*,\n\n"
-            f"Votre cotisation de *{cotis['montant_declare']:,} FCFA* "
-            f"a été confirmée et enregistrée.\n\n"
-            f"_TontineBot Pro — BADF Ltd_"
-        )
+        wa_prive(membre["whatsapp"], _t("cotis.confirmee", langue_ou_fr(membre["whatsapp"], conn),
+                                        nom=tontine["nom"], membre=membre["nom_complet"],
+                                        montant=cotis["montant_declare"]))
 
     # ── Reclassement : retard mesuré contre l'ÉCHÉANCE DATÉE de la période due ──
     #    (pas l'heure limite du jour de soumission — cf. ira_engine.echeance_periode).
@@ -505,38 +502,25 @@ def confirmer_cotisation(conn, cotis_id: int, admin_wa: str) -> dict:
             # 3. Notification membre (IRA indexée + statut mulligan/éjection)
             if membre and tontine:
                 pct_cliff = int(IRA_CLIFF_PCT * 100)
+                lang = langue_ou_fr(membre["whatsapp"], conn)
                 msg_retard = (
-                    f"⚠️ *COTISATION EN RETARD — {tontine['nom']}*\n"
-                    f"━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                    f"Votre cotisation a été enregistrée ✅, mais elle est "
-                    f"arrivée après l'heure limite (*{h_lim}*).\n\n"
-                    f"📌 *Conséquences :*\n"
-                    f"• Pénalité IRA : *{montant_ira:,} FCFA* ajoutée à votre dette "
-                    f"({pct_cliff}% de la mise"
-                    + (f" +{int(IRA_DAILY_PCT*100)}%/jour" if calc_ira["jours_retard"] else "")
-                    + (", *plafond atteint*" if calc_ira["plafonnee"] else "") + ")\n"
+                    _t("cotis.retard", lang, nom=tontine["nom"], h_lim=h_lim, ira=montant_ira, pct=pct_cliff)
+                    + (_t("cotis.retard_par_jour", lang, pct=int(IRA_DAILY_PCT*100))
+                       if calc_ira["jours_retard"] else "")
+                    + (_t("cotis.retard_plafond", lang) if calc_ira["plafonnee"] else "") + ")\n"
                 )
                 if elig["mulligan_utilise"]:
-                    msg_retard += (
-                        f"• 🎟️ *Retard réseau toléré* (1/cycle) — votre bonus de "
-                        f"ponctualité et votre position sont *préservés*. "
-                        f"Un 2e retard ce cycle vous éjecte.\n"
-                    )
+                    msg_retard += _t("cotis.retard_mulligan", lang)
                 elif elig["ejecte"]:
-                    msg_retard += (
-                        f"• ❌ *2e retard du cycle* — éjecté du bonus de ponctualité.\n"
-                    )
+                    msg_retard += _t("cotis.retard_ejecte", lang)
                 if reclasse["ok"]:
                     msg_retard += (
-                        f"• Reclassement : *position {reclasse['position_avant']}*"
-                        f" → *position {reclasse['position_apres']}*"
-                        + (f" — nouvelle date de bouffage : *{reclasse['date_apres']:%d/%m}*"
+                        _t("cotis.retard_reclasse", lang, avant=reclasse["position_avant"],
+                           apres=reclasse["position_apres"])
+                        + (_t("cotis.retard_date", lang, date=f"{reclasse['date_apres']:%d/%m}")
                            if reclasse.get("date_apres") else "") + "\n"
                     )
-                msg_retard += (
-                    f"\n💡 Payez avant *{h_lim}* pour éviter ces pénalités.\n\n"
-                    f"_TontineBot Pro — BADF Ltd_"
-                )
+                msg_retard += _t("cotis.retard_pied", lang, h_lim=h_lim)
                 wa_prive(membre["whatsapp"], msg_retard)
 
             # 4. Envoyer la liste de bouffage mise à jour au groupe
@@ -631,18 +615,9 @@ def rejeter_cotisation(conn, cotis_id: int, admin_wa: str,
         "SELECT nom_complet, whatsapp FROM membres WHERE id=%s",
         (cotis["membre_id"],))
     if membre:
-        wa_prive(membre["whatsapp"],
-            f"❌ *COTISATION REJETÉE*\n\n"
-            f"Bonjour *{membre['nom_complet']}*,\n\n"
-            f"Votre soumission a été rejetée par l'admin.\n"
-            f"{f'Raison : {raison}' if raison else ''}\n\n"
-            f"Veuillez vérifier que vous avez :\n"
-            f"• Payé le bon montant\n"
-            f"• Payé sur le bon numéro\n"
-            f"• Envoyé le bon screenshot\n\n"
-            f"Puis soumettez à nouveau dans le groupe.\n\n"
-            f"_TontineBot Pro — BADF Ltd_"
-        )
+        lang = langue_ou_fr(membre["whatsapp"], conn)
+        wa_prive(membre["whatsapp"], _t("cotis.rejetee", lang, membre=membre["nom_complet"],
+                                        raison=_t("cotis.rejetee_raison", lang, raison=raison) if raison else ""))
     return {"ok": True, "msg": "❌ Cotisation rejetée."}
 
 
@@ -708,58 +683,26 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
     # DM au bénéficiaire — décompte honnête : seule caution_reelle est présentée
     # comme "retenue et restituable". Le reste (IRA, cotisations manquantes) est
     # une dette réglée, jamais un dépôt remboursable — ne jamais dire l'inverse.
+    lang = langue_ou_fr(membre["whatsapp"], conn)
     if caution_non_remboursable > 0:
         decompte = (
-            f"  Cagnotte brute       : {montant_brut:>10,} FCFA\n"
-            f"  Caution (restituable): {caution_reelle:>10,} FCFA\n"
-            f"  Pénalités/dettes     : {caution_non_remboursable:>10,} FCFA (non remboursable)\n"
-            f"  ─────────────────────────────────\n"
-            f"  *MONTANT NET         : {montant_net:>10,} FCFA*\n\n"
-            f"*II. DÉTAIL*\n\n"
-            + (f"  Caution de *{caution_reelle:,} FCFA* : retenue par l'admin, "
-               f"restituée en fin de cycle si vous continuez à cotiser normalement.\n"
-               if caution_reelle > 0 else "")
-            + f"  Pénalités/dettes de *{caution_non_remboursable:,} FCFA* : réglées sur "
-              f"cette cagnotte, ne sont *pas* restituées (IRA de retard et/ou "
-              f"cotisations manquantes).\n\n"
+            _t("bouf.dec_penal", lang, brut=montant_brut, caution=caution_reelle,
+               penal=caution_non_remboursable, net=montant_net)
+            + (_t("bouf.dec_penal_caution", lang, caution=caution_reelle) if caution_reelle > 0 else "")
+            + _t("bouf.dec_penal_dettes", lang, penal=caution_non_remboursable)
         )
     elif caution == 0:
         # Rien de retenu (bouffage complet, caution désactivée) : pas de section caution.
-        decompte = (
-            f"  Cagnotte brute    : {montant_brut:>10,} FCFA\n"
-            f"  ─────────────────────────────────\n"
-            f"  *MONTANT NET      : {montant_net:>10,} FCFA*\n\n"
-        )
+        decompte = _t("bouf.dec_simple", lang, brut=montant_brut, net=montant_net)
     else:
-        decompte = (
-            f"  Cagnotte brute    : {montant_brut:>10,} FCFA\n"
-            f"  Caution retenue   : {caution:>10,} FCFA\n"
-            f"  ─────────────────────────────────\n"
-            f"  *MONTANT NET      : {montant_net:>10,} FCFA*\n\n"
-            f"*II. CAUTION*\n\n"
-            f"  La caution de *{caution:,} FCFA* est retenue par l'admin.\n"
-            f"  Elle vous sera restituée à la fin du cycle si vous\n"
-            f"  continuez à cotiser normalement.\n\n"
-        )
+        decompte = _t("bouf.dec_caution", lang, brut=montant_brut, caution=caution, net=montant_net)
     wa_prive(membre["whatsapp"],
-        f"🎉 *AVIS DE DÉBLOCAGE DE CAGNOTTE*\n"
-        f"*{tontine['nom']}* — BADF Ltd\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"*I. DÉCOMPTE FINANCIER*\n\n"
-        f"{decompte}"
-        f"*{'II' if caution == 0 else 'III'}. INSTRUCTIONS*\n\n"   # sans retenue, pas de section II
-        + (f"  Votre bouffage sera versé sur votre numéro enregistré :\n\n"
-           f"    *{numero_connu['numero_momo']}*\n\n"
-           f"  Vous n'avez rien à envoyer.\n\n"
-           if numero_connu else
-           f"  Envoyez votre numéro Mobile Money, précédé de l'opérateur :\n\n"
-           f"    *MTN +237690XXXXXX*\n"
-           f"  ou\n"
-           f"    *ORANGE +237699XXXXXX*\n\n"
-           f"  ⏱ Vous avez *2 heures* pour répondre.\n\n")
-        +
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"_Réf. COBAC R-2019/01 — Barack & AI Development Facilities Ltd_"
+        _t("bouf.tete", lang, nom=tontine["nom"])
+        + decompte
+        + _t("bouf.instructions", lang, num="II" if caution == 0 else "III")   # sans retenue, pas de section II
+        + (_t("bouf.numero_connu", lang, numero=numero_connu["numero_momo"])
+           if numero_connu else _t("bouf.envoyer_numero", lang))
+        + _t("bouf.pied", lang)
     )
 
     # Notifier les admins
@@ -836,10 +779,7 @@ def traiter_reponse_numero_bouffage(wa: str, texte: str, membre: dict):
         n      = match.group(1)
         numero = normaliser_numero(n if "237" in n else "237" + n)
         if not operateur or not valider_numero_cameroun(numero):
-            return (
-                "❌ Format non reconnu.\nPrécisez l'opérateur, exemples :\n"
-                "• *MTN +237690123456*\n• *ORANGE +237699123456*"
-            )
+            return _t("bouf.format", langue_ou_fr(wa, conn))
 
         import psycopg2.extras
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -848,7 +788,7 @@ def traiter_reponse_numero_bouffage(wa: str, texte: str, membre: dict):
             b2 = cur.fetchone()
             if not b2 or b2["statut"] != "En_attente":
                 conn.rollback()
-                return "ℹ️ Ce bouffage a déjà été traité."
+                return _t("bouf.deja_traite", langue_ou_fr(wa, conn))
             # Un membre peut avoir deux bouffages en attente (tour du jour + rattrapage, ou
             # plusieurs places) : son numéro vaut pour tous ceux dont on lui a demandé le
             # numéro (expiration renseignée) dans cette tontine, chacun annoncé à l'admin.
@@ -864,7 +804,7 @@ def traiter_reponse_numero_bouffage(wa: str, texte: str, membre: dict):
         except Exception as e:
             conn.rollback()
             log.error(f"traiter_reponse_numero_bouffage #{bouffage['id']} : {e}")
-            return "❌ Erreur technique. Réessayez ou contactez votre admin."
+            return _t("bouf.erreur", langue_ou_fr(wa, conn))
         finally:
             cur.close()
 
@@ -883,11 +823,7 @@ def traiter_reponse_numero_bouffage(wa: str, texte: str, membre: dict):
             + " et ".join(f"*BOUFFAGE_VIRE {r['id']}*" for r in regles) + "\n\n"
             f"_TontineBot Pro — BADF Ltd_"
         )
-        return (
-            f"✅ Numéro enregistré : *{numero}*\n\n"
-            f"Votre admin va effectuer le virement sous peu. "
-            f"Vous recevrez une confirmation dès réception."
-        )
+        return _t("bouf.numero_ok", langue_ou_fr(wa, conn), numero=numero)
     finally:
         release_conn(conn)
 
@@ -986,13 +922,8 @@ def confirmer_bouffage_vire(conn, bouffage_id: int, admin_wa: str) -> dict:
 
     if membre and tontine:
         wa_prive(membre["whatsapp"],
-            f"✅ *VIREMENT EFFECTUÉ — {tontine['nom']}*\n\n"
-            f"Bonjour *{membre['nom_complet']}*,\n\n"
-            f"Votre bouffage de *{bouffage['montant_net']:,} FCFA* "
-            f"a été viré sur votre numéro Mobile Money.\n\n"
-            f"Vérifiez la réception sur votre téléphone.\n\n"
-            f"Merci de continuer à cotiser normalement.\n\n"
-            f"_TontineBot Pro — BADF Ltd_"
+            _t("bouf.vire", langue_ou_fr(membre["whatsapp"], conn), nom=tontine["nom"],
+               membre=membre["nom_complet"], montant=bouffage["montant_net"])
         )
 
     log_audit("BOUFFAGE_CONFIRME",
@@ -1350,13 +1281,8 @@ def demarrer_nouveau_cycle(tontine_id: int, admin_wa: str) -> str:
         for c in cautions:
             q(conn, "UPDATE cautions_garantie SET statut='Liberee', date_liberation=NOW() WHERE id=%s",
               (c["id"],))
-            wa_prive(c["whatsapp"],
-                f"🔓 *CAUTION LIBÉRÉE — {tontine['nom']}*\n\n"
-                f"Fin du cycle {ancien_cycle}.\n"
-                f"Votre caution de *{c['montant']:,} FCFA* est libérée.\n"
-                f"Votre admin va vous la reverser.\n\n"
-                f"_TontineBot Pro — BADF Ltd_"
-            )
+            wa_prive(c["whatsapp"], _t("caution.liberee_cycle", langue_ou_fr(c["whatsapp"], conn),
+                                       nom=tontine["nom"], cycle=ancien_cycle, montant=c["montant"]))
 
         conn.commit()
 
@@ -1696,18 +1622,13 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
     )
 
     # Notifier le fugitif
+    lang = langue_ou_fr(membre["whatsapp"], conn)
     wa_prive(membre["whatsapp"],
-        f"🔴 *CAUTION SAISIE — {tontine['nom']}*\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"Votre caution de *{montant_caution:,} FCFA* a été saisie.\n"
-        f"Motif : _{raison}_\n\n"
-        f"*Utilisation :*\n"
-        f"  ▪ Cotisations manquantes couvertes : *{compense:,} FCFA*\n"
-        f"  ▪ Reversé à BADF Ltd : *{reliquat:,} FCFA*\n\n"
-        + (f"⚠️ Il reste *{montant_du - montant_caution:,} FCFA* non couverts "
-           f"enregistrés comme dette à votre charge.\n\n"
+        _t("caution.saisie", lang, nom=tontine["nom"], montant=montant_caution, raison=raison,
+           compense=compense, reliquat=reliquat)
+        + (_t("caution.saisie_reste", lang, reste=montant_du - montant_caution)
            if montant_du > montant_caution else "") +
-        f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+        "_Barack & AI Development Facilities Ltd — BADF Ltd_"
     )
 
     return {
@@ -1773,15 +1694,8 @@ def verifier_et_liberer_cautions():
             liberees += 1
 
             # Notifier le membre
-            wa_prive(c["whatsapp"],
-                f"🔓 *CAUTION LIBÉRÉE — {c['tontine_nom']}*\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                f"Félicitations *{c['nom_complet']}* !\n\n"
-                f"Vous avez honoré toutes vos cotisations jusqu'à la fin du cycle.\n"
-                f"Votre caution de *{c['montant']:,} FCFA* est libérée.\n\n"
-                f"Votre admin va vous la reverser.\n\n"
-                f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
-            )
+            wa_prive(c["whatsapp"], _t("caution.liberee_honore", langue_ou_fr(c["whatsapp"], conn),
+                                       nom=c["tontine_nom"], membre=c["nom_complet"], montant=c["montant"]))
 
             # Notifier l'admin
             wa_admins_tontine(c["tontine_id"],
@@ -1831,8 +1745,5 @@ def _verifier_liberation_caution(conn, membre_id: int, tontine_id: int):
         conn.commit()
         m = fetchone(conn, "SELECT whatsapp, nom_complet FROM membres WHERE id=%s", (membre_id,))
         if m:
-            wa_prive(m["whatsapp"],
-                f"🔓 *CAUTION LIBÉRÉE !*\n"
-                f"Félicitations {m['nom_complet']} !\n"
-                f"Votre caution de *{caution['montant']:,} FCFA* est libérée.\n"
-                f"Merci de votre sérieux 🙏")
+            wa_prive(m["whatsapp"], _t("caution.liberee", langue_ou_fr(m["whatsapp"], conn),
+                                       membre=m["nom_complet"], montant=caution["montant"]))

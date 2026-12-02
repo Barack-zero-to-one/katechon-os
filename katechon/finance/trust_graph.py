@@ -16,6 +16,7 @@ from katechon.core.db import get_conn, q, release_conn, fetchone, fetchall
 from katechon.core.health import healed
 from katechon.finance.ira_engine import IRA_GRACE_MIN
 from katechon.messaging.whatsapp import wa_prive, wa_owner
+from katechon.messaging.i18n import t as _t
 
 __all__ = [
     "_update_score_confiance", "POIDS_MAX_TRUST_GRAPH", "_agreger_score_risque_fugue",
@@ -320,10 +321,9 @@ def decision_admin(wa_admin: str, decision: str, ref: str, raison: str = "") -> 
     log_audit("TRUST_DECISION_ADMIN", f"TG-{s['id']} | {decision} | {s['nom_complet']}", wa)
     if decision == "DERNIER" and s.get("whatsapp"):
         try:
-            wa_prive(s["whatsapp"],
-                f"ℹ️ *Votre tour de bouffage a été déplacé en fin de liste* par l'admin de votre tontine"
-                + (f".\nNouvelle date : *{nouvelle}*." if nouvelle else ".") +
-                f"\n\n_TontineBot Pro — BADF Ltd_")
+            lang = langue_ou_fr(s["whatsapp"])
+            wa_prive(s["whatsapp"], _t("tour.deplace", lang,
+                                       date=_t("tour.deplace_date", lang, date=nouvelle) if nouvelle else "."))
         except Exception as e:
             log.error(f"message tour déplacé TG-{s['id']} : {e}")
     return reponse
@@ -1333,10 +1333,14 @@ def commande_admin_cas_difficile(wa_admin: str, args_texte: str) -> str:
         return "❌ Erreur lors de l'escalade. Réessayez."
 
 
-def _message_reprise(nom_tontine: str) -> str:
-    return (f"▶️ *REPRISE — {nom_tontine}*\n"
-            f"Votre pause est terminée : vous êtes de nouveau membre actif.\n"
-            f"Les cotisations reprennent au prochain jour de collecte.")
+def langue_ou_fr(identifiant: str) -> str:
+    """La langue du membre ; importée à l'appel, car core.socle importe ce module."""
+    from katechon.core.langue import langue_ou_fr as _langue_ou_fr
+    return _langue_ou_fr(identifiant)
+
+
+def _message_reprise(nom_tontine: str, lang: str = "fr") -> str:
+    return _t("cas.reprise", lang, nom=nom_tontine)
 
 
 def message_pause_refusee(nom_membre: str, nom_tontine: str, statut) -> str:
@@ -1444,11 +1448,10 @@ def commande_admin_cas_resolu(wa_admin: str, args_texte: str) -> str:
 
         if decision == "retire":
             titre = f"✅ *Cas résolu — {c['nom_complet']} retiré de {c['nom_tontine']}*"
-            au_membre = (f"⏹️ *FIN DE PARTICIPATION — {c['nom_tontine']}*\n"
-                         f"Les admins ont décidé de clore votre participation à cette tontine.")
+            au_membre = _t("cas.fin_participation", langue_ou_fr(c["whatsapp"]), nom=c["nom_tontine"])
         elif reactive:
             titre = f"✅ *Cas résolu — {c['nom_complet']} réactivé*"
-            au_membre = _message_reprise(c["nom_tontine"])
+            au_membre = _message_reprise(c["nom_tontine"], langue_ou_fr(c["whatsapp"]))
         else:
             statut = actuel["statut"] if actuel else "aucune adhésion"
             titre = (f"ℹ️ *Cas clos — {c['nom_complet']} n'était plus en pause (statut : {statut})*\n"
@@ -1526,7 +1529,7 @@ def lever_pauses_echues():
         conn = None
         for c in repris:
             try:
-                wa_prive(c["whatsapp"], _message_reprise(c["nom_tontine"]))
+                wa_prive(c["whatsapp"], _message_reprise(c["nom_tontine"], langue_ou_fr(c["whatsapp"])))
             except Exception as e:
                 log.error(f"❌ lever_pauses_echues : notification {c['whatsapp']} : {e}")
             try:

@@ -58,6 +58,8 @@ from katechon.core.socle import (
 )
 from katechon.messaging.canal import MessageEntrant
 from katechon.messaging.whatsapp import OWNER_WA, wa_owner, wa_prive
+from katechon.core.langue import langue_ou_fr
+from katechon.messaging.i18n import libelle, t as _t
 
 __all__ = ["webhook_whatsapp_verify", "_traiter_groupe_participants", "webhook_whatsapp_greenapi",
     "_greenapi_telecharger_media", "_entrant_greenapi", "_traiter_message_greenapi", "traiter_message",
@@ -259,9 +261,7 @@ def reprendre_recus_journalises(au_demarrage: bool = False) -> int:
                       f"{e['tentatives']} tentatives. Le membre est invité à le renvoyer ; "
                       f"vérifiez son paiement avant le bouffage.")
             for envoyer in (lambda: wa_owner(alerte),
-                            lambda: wa_prive(wa, "⚠️ *Votre reçu n'a pas pu être enregistré* "
-                                                 "après plusieurs essais.\n\nMerci de le renvoyer "
-                                                 "dans ce groupe.\n\n_TontineBot Pro — BADF Ltd_")):
+                            lambda: wa_prive(wa, _t("recu.abandonne", langue_ou_fr(wa)))):
                 try:
                     envoyer()
                 except Exception as err:
@@ -431,7 +431,7 @@ def traiter_message(m: MessageEntrant, eid: str = None, reprise: bool = False):
             texte = caption
             est_image = False
         elif not img_bytes:
-            wa_prive(wa, "❌ Impossible de télécharger le reçu. Renvoyez le screenshot.")
+            wa_prive(wa, _t("recu.telechargement", langue_ou_fr(wa)))
             return
 
     log.info(f"{m.canal} ← {wa} : {texte[:60]!r}" + (" [IMG]" if est_image else ""))
@@ -520,12 +520,9 @@ def _reclasser_fraudeur(conn, membre: dict, tontine_id: int, wa: str, preuve: st
     log_audit("FRAUDE_RECU_AUTRUI_RECLASSE",
               f"Membre:{membre['id']} | {preuve} | position {r['position_avant']}→{r['position_apres']} "
               f"| bouffage {r['date_apres']}", wa)
-    nouvelle = f"{r['date_apres']:%d/%m}" if r.get("date_apres") else "à confirmer par l'admin"
-    wa_prive(wa,
-        f"⚠️ *Reçu refusé*\n\n"
-        f"Ce reçu a déjà été utilisé par un autre membre.\n"
-        f"Votre tour est déplacé en fin de liste : nouvelle date de bouffage *{nouvelle}*.\n\n"
-        f"_TontineBot Pro — BADF Ltd_")
+    lang = langue_ou_fr(wa, conn)
+    nouvelle = f"{r['date_apres']:%d/%m}" if r.get("date_apres") else _t("recu.date_a_confirmer", lang)
+    wa_prive(wa, _t("recu.refuse", lang, date=nouvelle))
     t = fetchone(conn, "SELECT nom FROM tontines WHERE id=%s", (tontine_id,))
     admin = fetchone(conn, "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s LIMIT 1", (tontine_id,))
     if admin:
@@ -555,14 +552,12 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
             "SELECT id, nom_complet, statut_global FROM membres WHERE whatsapp=%s", (wa,))
 
         if not membre:
-            wa_prive(wa,
-                f"❓ Vous n'êtes pas encore enregistré.\n\n"
-                f"Tapez *menu* pour commencer votre inscription.\n\n"
-                f"_TontineBot Pro — BADF Ltd_")
+            wa_prive(wa, _t("recu.non_inscrit", langue_ou_fr(wa, conn)))
             return
 
         if membre["statut_global"] in ("Suspendu_global", "Banni"):
-            wa_prive(wa, f"🚫 Compte *{membre['statut_global']}*. Contactez votre admin.")
+            lang = langue_ou_fr(wa, conn)
+            wa_prive(wa, _t("recu.compte_statut", lang, statut=libelle("statut", membre["statut_global"], lang)))
             return
 
         # Anti-recyclage SHA-256 — avant le lookup adhesion (sécurité couche 1)
@@ -613,11 +608,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
 
         if not adhesion:
             if group_id:
-                wa_prive(wa,
-                    "⚠️ *Reçu reçu — tontine non configurée*\n\n"
-                    "Votre groupe n'est pas encore lié à une tontine active.\n"
-                    "Contactez votre admin.\n\n"
-                    "_TontineBot Pro — BADF Ltd_")
+                wa_prive(wa, _t("recu.non_configuree", langue_ou_fr(wa, conn)))
             return
 
         # Calcul du montant attendu selon les places
@@ -784,12 +775,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                       f"Membre:{membre['id']} | {nb_aujourd_hui+1}ème soumission aujourd'hui", wa)
 
             # Ne pas bloquer — l'admin décide — mais informer le membre
-            wa_prive(wa,
-                f"⚠️ *Attention — {adhesion['nom']}*\n\n"
-                f"Vous avez déjà soumis un screenshot aujourd'hui.\n"
-                f"Votre nouveau reçu a été transmis à l'admin pour vérification.\n\n"
-                f"_TontineBot Pro — BADF Ltd_"
-            )
+            wa_prive(wa, _t("recu.deuxieme", langue_ou_fr(wa, conn), nom=adhesion["nom"]))
 
         # Récupérer l'admin
         admin = fetchone(conn,
@@ -817,30 +803,20 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                             contexte={"membre_id": membre["id"], "tontine_id": adhesion["tontine_id"],
                                       "montant": montant_attendu, "screenshot_hash": img_hash,
                                       "ref_norm": ref_norm})
-            wa_prive(wa,
-                f"⚠️ *Erreur technique — {adhesion['nom']}*\n\n"
-                f"Votre reçu a été reçu mais n'a pas pu être enregistré.\n"
-                f"Contactez votre admin.\n\n"
-                f"_TontineBot Pro — BADF Ltd_")
+            wa_prive(wa, _t("recu.erreur", langue_ou_fr(wa, conn), nom=adhesion["nom"]))
             return
 
 
         # Message places multiples si applicable
+        lang = langue_ou_fr(wa, conn)
         places_info = ""
         if nb_places > 1:
-            places_info = (
-                f"\n📋 *{nb_places} places* × {adhesion['montant_place']:,} FCFA "
-                f"= *{montant_attendu:,} FCFA*"
-            )
+            places_info = _t("recu.places", lang, nb=nb_places, mise=adhesion["montant_place"],
+                             total=montant_attendu)
 
         # Accusé au membre
-        wa_prive(wa,
-            f"📸 *Reçu enregistré — {adhesion['nom']}*\n\n"
-            f"Bonjour *{membre['nom_complet']}*,{places_info}\n\n"
-            f"Votre reçu de *{montant_attendu:,} FCFA* a été transmis "
-            f"à votre admin.\n\nVous serez notifié dès validation.\n\n"
-            f"_TontineBot Pro — BADF Ltd_"
-        )
+        wa_prive(wa, _t("recu.enregistre", lang, nom=adhesion["nom"], membre=membre["nom_complet"],
+                        places=places_info, montant=montant_attendu))
 
         # Notifier l'admin
         places_txt  = f" ({nb_places} places)" if nb_places > 1 else ""

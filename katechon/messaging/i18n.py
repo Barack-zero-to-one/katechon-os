@@ -10,6 +10,8 @@ converti pour Telegram par le canal. Aucune dépendance.
 """
 from types import MappingProxyType
 
+from katechon.messaging.textes_membre import EN_MEMBRE, FR_MEMBRE
+
 __all__ = ["LANGUES", "FR", "EN", "t", "libelle"]
 
 LANGUES = ("fr", "en")
@@ -482,6 +484,9 @@ _LIBELLES_EN = {
     "transaction": {"Cotisation": "Contribution", "Bouffage": "Payout"},
     "caution": {"Bloquee": "Held", "Liberee": "Released", "Saisie": "Seized"},
 }
+
+_FR.update(FR_MEMBRE)
+_EN.update(EN_MEMBRE)
 
 FR = MappingProxyType(_FR)
 EN = MappingProxyType(_EN)

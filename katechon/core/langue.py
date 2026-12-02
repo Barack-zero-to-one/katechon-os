@@ -32,27 +32,39 @@ def _valider(langue: str) -> str:
     return langue
 
 
-def langue_de(identifiant: str) -> Optional[str]:
-    """La langue choisie par cette personne, ou None si elle n'a jamais choisi."""
+def langue_de(identifiant: str, conn=None) -> Optional[str]:
+    """La langue choisie par cette personne, ou None si elle n'a jamais choisi.
+
+    `conn` : la connexion que l'appelant tient déjà. Une seconde connexion prise au
+    pool pendant qu'on en garde une peut attendre indéfiniment quand le pool est
+    plein (chaque worker attend celle des autres) ; la lecture, sans commit, se fait
+    donc sur la sienne. Si elle est inutilisable, repli sur le pool."""
     if not identifiant:
         return None
     with _langues_lock:
         en_cache = _langues.get(identifiant, _ABSENT)
     if en_cache is not _ABSENT:
         return en_cache
-    conn = get_conn()
+    sql = "SELECT langue FROM preferences_langue WHERE identifiant=%s"
     try:
-        row = fetchone(conn, "SELECT langue FROM preferences_langue WHERE identifiant=%s", (identifiant,))
-    finally:
-        release_conn(conn)
+        row = fetchone(conn, sql, (identifiant,)) if conn is not None else _ABSENT
+    except Exception as e:
+        log.warning(f"langue_de : connexion de l'appelant inutilisable ({e}), lecture via le pool")
+        row = _ABSENT
+    if row is _ABSENT:
+        conn = get_conn()
+        try:
+            row = fetchone(conn, sql, (identifiant,))
+        finally:
+            release_conn(conn)
     valeur = row["langue"] if row else None
     with _langues_lock:
         _langues.setdefault(identifiant, valeur)
         return _langues[identifiant]
 
 
-def langue_ou_fr(identifiant: str) -> str:
-    return langue_de(identifiant) or "fr"
+def langue_ou_fr(identifiant: str, conn=None) -> str:
+    return langue_de(identifiant, conn) or "fr"
 
 
 def definir_langue(identifiant: str, langue: str) -> str:
