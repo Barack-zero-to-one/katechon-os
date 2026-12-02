@@ -10,6 +10,8 @@ import os
 import re
 from datetime import date as _date
 
+from katechon.messaging.i18n import t
+
 __all__ = [
     "BOT_NOM", "MSG_DISSUASION", "msg_dissuasion", "msg_intro_groupe",
     "MSG_INTRO_GROUPE", "msg_dm_admin_bienvenue", "parser_liste_passage",
@@ -288,32 +290,11 @@ def msg_kyc_groupe(nom_tontine: str) -> str:
     )
 
 
-MSG_BIENVENUE_DM = (
-    "🏦 *Bienvenue sur TontineBot Pro — BADF Ltd*\n"
-    "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-    "Votre compte est actif.\n\n"
-    "Tapez *menu* pour voir vos tontines et options.\n\n"
-    "_BADF Ltd — Technologie au service du prochain_"
-)
+MSG_BIENVENUE_DM = t("membre.bienvenue_dm", "fr")
 
 
 # ── Menus texte ───────────────────────────────────────────────────────────
-MENU_MEMBRE_TXT = (
-    "🏦 *BARACK CORP — MON ESPACE*\n"
-    "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-    "1️⃣  Mon solde & statut\n"
-    "2️⃣  Mes tontines\n"
-    "3️⃣  Mon rang / prochain passage\n"
-    "4️⃣  Ma caution\n"
-    "5️⃣  Historique paiements\n"
-    "6️⃣  Payer une cotisation\n"
-    "7️⃣  Paiement avancé (plusieurs périodes)\n"
-    "8️⃣  Signaler un problème\n"
-    "9️⃣  Changer mon numéro Mobile Money\n"
-    "0️⃣  Aide\n"
-    "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-    "_Tapez le numéro de votre choix_"
-)
+MENU_MEMBRE_TXT = t("membre.menu", "fr")
 
 
 MENU_ADMIN_TXT = (

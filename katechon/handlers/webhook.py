@@ -33,6 +33,7 @@ from katechon.handlers.groupe import (
     _traiter_commande_groupe,
     traiter_config_tontine,
 )
+from katechon.handlers.langue import traiter_langue_prive
 from katechon.handlers.menu_admin import traiter_menu_admin
 from katechon.handlers.menu_membre import traiter_menu_membre
 from katechon.finance.ocr import lire_screenshot_mobile_money
@@ -456,6 +457,12 @@ def traiter_message(m: MessageEntrant, eid: str = None, reprise: bool = False):
             _traiter_commande_groupe(wa, texte, group_id, m.nom_groupe)
         except Exception as e:
             log.error(f"Erreur commande groupe {group_id} : {e}")
+        return
+
+    # ── LANG : changer de langue, pour tout le monde en privé ─────────────────
+    rep_langue = traiter_langue_prive(wa, texte)
+    if rep_langue:
+        wa_prive(wa, rep_langue)
         return
 
     # ── Config tontine via DM — intercept avant menu normal ──────────────────
