@@ -12,8 +12,8 @@ _S28 = "━" * 28
 _S31 = "━" * 31
 _S33 = "━" * 33
 _L33 = "─" * 33
-_PRO = "_TontineBot Pro — BADF Ltd_"
-_BADF = "_Barack & AI Development Facilities Ltd — BADF Ltd_"
+_PRO = "_Katechon OS — BADF Ltd_"
+_BADF = "_KATECHON OS — BADF Ltd_"
 
 FR_MEMBRE = {
     # ── Reçus (webhook) ──────────────────────────────────────────────────────
@@ -116,7 +116,7 @@ FR_MEMBRE = {
                             "  ou\n"
                             "    *ORANGE +237699XXXXXX*\n\n"
                             "  ⏱ Vous avez *2 heures* pour répondre.\n\n"),
-    "bouf.pied": f"{_S33}\n_Réf. COBAC R-2019/01 — Barack & AI Development Facilities Ltd_",
+    "bouf.pied": f"{_S33}\n_Réf. COBAC R-2019/01 — KATECHON OS_",
     "bouf.format": ("❌ Format non reconnu.\nPrécisez l'opérateur, exemples :\n"
                     "• *MTN +237690123456*\n• *ORANGE +237699123456*"),
     "bouf.deja_traite": "ℹ️ Ce bouffage a déjà été traité.",
@@ -203,16 +203,16 @@ FR_MEMBRE = {
                       "Non-paiement depuis *{jours} jours* après bouffage.\n"
                       "Dû : *{du:,} FCFA*\n\n"
                       "Votre caution sera saisie sous 24h.\n\n"),
-    "compte.avertissement": ("⚠️ *AVERTISSEMENT — BARACK CORP*\n"
+    "compte.avertissement": ("⚠️ *AVERTISSEMENT — KATECHON OS*\n"
                              "Tontine : {nom}\n"
                              "Vous n'avez pas cotisé depuis {jours}j après votre bouffage.\n"
                              "Dû : *{du:,} FCFA*\n\n"
                              "Contactez votre admin pour régulariser votre situation."),
-    "compte.suspendu_admin": ("🔴 *COMPTE SUSPENDU — BARACK CORP*\n"
+    "compte.suspendu_admin": ("🔴 *COMPTE SUSPENDU — KATECHON OS*\n"
                               "Raison : {raison}\n"
                               "Régularisez votre situation (réactivation : {frais:,} FCFA).\n"
                               "Payez le code *REACTIV* pour réactiver votre compte."),
-    "compte.reactive": "✅ *Compte réactivé — Barack Corp*\nBienvenue de retour !",
+    "compte.reactive": "✅ *Compte réactivé — Katechon OS*\nBienvenue de retour !",
     "cas.pause": ("⏸️ *PAUSE ACCORDÉE — {nom}*\n"
                   "Votre cotisation est suspendue jusqu'au *{date}*.\n"
                   "Reprise automatique à cette date."),
@@ -236,7 +236,7 @@ FR_MEMBRE = {
     # ── Ajout par un admin (option 11) ───────────────────────────────────────
     "ajout.existant": ("👋 Bienvenue dans *{nom}* !\n"
                        "Vous avez été ajouté à cette tontine par un admin."),
-    "ajout.nouveau": ("👋 Bienvenue *{membre}* dans Barack Corp !\n"
+    "ajout.nouveau": ("👋 Bienvenue *{membre}* dans Katechon OS !\n"
                       "Un admin vous a ajouté à la tontine *{nom}*.\n"
                       "Complétez votre KYC en tapant *menu*."),
 }
@@ -424,16 +424,16 @@ EN_MEMBRE = {
                       "No payment for *{jours} days* after your payout.\n"
                       "Due: *{du:,} FCFA*\n\n"
                       "Your deposit will be seized within 24h.\n\n"),
-    "compte.avertissement": ("⚠️ *WARNING — BARACK CORP*\n"
+    "compte.avertissement": ("⚠️ *WARNING — KATECHON OS*\n"
                              "Tontine: {nom}\n"
                              "You have not contributed for {jours} days after your payout.\n"
                              "Due: *{du:,} FCFA*\n\n"
                              "Contact your admin to settle your situation."),
-    "compte.suspendu_admin": ("🔴 *ACCOUNT SUSPENDED — BARACK CORP*\n"
+    "compte.suspendu_admin": ("🔴 *ACCOUNT SUSPENDED — KATECHON OS*\n"
                               "Reason: {raison}\n"
                               "Settle your situation (reactivation: {frais:,} FCFA).\n"
                               "Pay with the code *REACTIV* to reactivate your account."),
-    "compte.reactive": "✅ *Account reactivated — Barack Corp*\nWelcome back!",
+    "compte.reactive": "✅ *Account reactivated — Katechon OS*\nWelcome back!",
     "cas.pause": ("⏸️ *PAUSE GRANTED — {nom}*\n"
                   "Your contributions are paused until *{date}*.\n"
                   "They restart automatically on that date."),
@@ -456,7 +456,7 @@ EN_MEMBRE = {
 
     "ajout.existant": ("👋 Welcome to *{nom}*!\n"
                        "An admin added you to this tontine."),
-    "ajout.nouveau": ("👋 Welcome *{membre}* to Barack Corp!\n"
+    "ajout.nouveau": ("👋 Welcome *{membre}* to Katechon OS!\n"
                       "An admin added you to the tontine *{nom}*.\n"
                       "Complete your KYC by typing *menu*."),
 }

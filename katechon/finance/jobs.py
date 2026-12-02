@@ -182,7 +182,7 @@ def traiter_bouffages_suspects_expires():
                     f"Membre : *{p['nom_complet']}*\n"
                     f"Montant net après déduction dettes : *{solde_membre:,} FCFA*\n\n"
                     f"Virez ce montant sur son numéro Mobile Money.\n"
-                    f"_TontineBot Pro — BADF Ltd_"
+                    f"_Katechon OS — BADF Ltd_"
                 )
 
             # Marquer le passage comme intercepté
@@ -214,7 +214,7 @@ def traiter_bouffages_suspects_expires():
                 f"{couverture_txt}\n\n"
                 f"Son compte est suspendu.\n"
                 f"Pour le réactiver : option 5 du menu admin.\n\n"
-                f"_TontineBot Pro — BADF Ltd_"
+                f"_Katechon OS — BADF Ltd_"
             )
 
             # Notifier le membre
@@ -578,7 +578,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
                 f"(retenu le {passage['bloque_admin_le']:%d/%m}).\n\n"
                 f"Pour le verser : *DEBLOQUER {passage['id']}* dans le menu admin.\n"
                 f"Pour le passer en fin de liste : répondez *DERNIER* à l'alerte de 05:33.\n\n"
-                f"_TontineBot Pro — BADF Ltd_")
+                f"_Katechon OS — BADF Ltd_")
         except Exception as e:
             log.error(f"rappel bouffage retenu #{passage['id']} : {e}")
         return
@@ -660,7 +660,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
                 f"Le bouffage est *suspendu* en attente de votre validation.\n\n"
                 f"Pour débloquer tapez :\n"
                 f"*admin* → option *DEBLOQUER {passage['id']}*\n\n"
-                f"_TontineBot Pro — BADF Ltd_"
+                f"_Katechon OS — BADF Ltd_"
             )
         except Exception as e:
             log.error(f"alerte admins blocage #{passage['id']} : {e}")
@@ -683,7 +683,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
             f"*{passage['nom_complet']}* au moment de son bouffage.\n"
             f"Le bouffage se poursuit normalement — vérifiez sa situation "
             f"manuellement si besoin.\n\n"
-            f"_TontineBot Pro — BADF Ltd_"
+            f"_Katechon OS — BADF Ltd_"
         )
         log_audit("TRUST_GRAPH_ERREUR",
                   f"{passage['nom_complet']} | {t['nom']}", passage.get("whatsapp", ""))
@@ -698,7 +698,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
             f"{texte_argent(argent_en_jeu(conn, t['id'], passage['id']))}\n"
             f"Le bouffage se déclenche normalement : il est déjà trop tard pour le retenir "
             f"(les décisions DERNIER / BLOQUER se prennent sur l'alerte de 05:33).\n\n"
-            f"_TontineBot Pro — BADF Ltd_"
+            f"_Katechon OS — BADF Ltd_"
         )
         log_audit("BOUFFAGE_TRUST_ALERTE",
                   f"{passage['nom_complet']} | Score:{score_trust['score']} | {t['nom']}",
@@ -818,7 +818,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
             f"🏆 *{t['nom']} — BOUFFAGE DU JOUR*\n\n"
             f"Le bénéficiaire du jour a été notifié en message privé.\n"
             f"Les cotisations continuent normalement.\n\n"
-            f"_TontineBot Pro — BADF Ltd_")
+            f"_Katechon OS — BADF Ltd_")
 
     log.info(f"Bouffage déclenché : {passage['nom_complet']} — {t['nom']}")
     log_audit("BOUFFAGE_DECLENCHE",
@@ -846,7 +846,7 @@ def rappel_ouverture():
         num_collecte = admin["numero_collecte"] if admin else "— demandez à votre admin"
         wa_groupe(t["whatsapp_groupe"] or t["nom"],
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"🏦 *{t['nom']} — TontineBot Pro*\n"
+            f"🏦 *{t['nom']} — Katechon OS*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"*{now_str}*\n\n"
             f"Les dépôts sont ouverts.\n\n"
@@ -855,7 +855,7 @@ def rappel_ouverture():
             f"📸 Puis envoyez le *screenshot de confirmation* dans ce groupe.\n\n"
             f"⏰ Heure limite : *{t['heure_limite']}*\n\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"_TontineBot Pro — BADF Ltd_"
+            f"_Katechon OS — BADF Ltd_"
         )
     release_conn(conn)
 
@@ -890,7 +890,7 @@ def rappel_matin():
             f"Passé ce délai : IRA *{int(t['montant_place']*IRA_CLIFF_PCT):,} FCFA* "
             f"({int(IRA_CLIFF_PCT*100)}% de la mise) +{int(IRA_DAILY_PCT*100)}%/jour\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"_TontineBot Pro — BADF Ltd_"
+            f"_Katechon OS — BADF Ltd_"
         )
     release_conn(conn)
 
@@ -929,7 +929,7 @@ def rappel_non_cotisants():
                 f"✅ *{t['nom']} — {now_str}*\n\n"
                 f"🏆 Félicitations ! Tous les membres ont cotisé.\n"
                 f"*{nb_actifs}/{nb_actifs}* — Groupe exemplaire !\n\n"
-                f"_TontineBot Pro — BADF Ltd_"
+                f"_Katechon OS — BADF Ltd_"
             )
         else:
             # Pression sociale graduée selon l'heure
@@ -965,7 +965,7 @@ def rappel_non_cotisants():
                 f"⏰ Limite : *{t['heure_limite']}* | "
                 f"Retard → IRA *{int(IRA_CLIFF_PCT*100)}% de la mise* +{int(IRA_DAILY_PCT*100)}%/jour\n\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"_TontineBot Pro — BADF Ltd_"
+                f"_Katechon OS — BADF Ltd_"
             )
             wa_groupe(t["whatsapp_groupe"] or t["nom"], msg_rappel)
 
@@ -1053,7 +1053,7 @@ def verifier_suspensions_retard():
                                 f"pour non-paiement (récidive).\n\n"
                                 f"Son accès est bloqué jusqu'à régularisation.\n"
                                 f"Le groupe ne sera pas pénalisé.\n\n"
-                                f"_TontineBot Pro — BADF Ltd_"
+                                f"_Katechon OS — BADF Ltd_"
                             )
                         log_audit("SUSPENSION_AUTO_72H",
                                   f"{m['nom_complet']} — {t['nom']}", m["whatsapp"])
@@ -1157,7 +1157,7 @@ def detecter_fugitifs():
                     _update_score_confiance(conn, m["id"], delta=-15, raison="Avertissement 2 — retard cotisation post-bouffage")
                     conn.commit()
                     wa_prive(m["whatsapp"],
-                        f"⚠️ *DERNIER AVERTISSEMENT — BARACK CORP*\n"
+                        f"⚠️ *DERNIER AVERTISSEMENT — KATECHON OS*\n"
                         f"Tontine : {t['nom']}\n"
                         f"Retard : {jours}j | Dû : *{montant_du:,} FCFA*\n\n"
                         f"24h pour régulariser, sinon :\n"
@@ -1350,12 +1350,12 @@ def verifier_dettes_badf_impayees():
                         _wa_send_groupe(tontine["whatsapp_groupe"],
                             f"🔴 *BADF Ltd — SERVICE SUSPENDU*\n"
                             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                            f"TontineBot Pro se retire de ce groupe.\n\n"
+                            f"Katechon OS se retire de ce groupe.\n\n"
                             f"*Motif :* Les frais de service BADF Ltd dus par "
                             f"l\'administrateur de *{tontine['nom']}* n\'ont pas été "
                             f"réglés dans le délai imparti.\n\n"
                             f"Le service sera rétabli dès régularisation de la dette.\n\n"
-                            f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+                            f"_KATECHON OS — BADF Ltd_"
                         )
                         time_module.sleep(3)
                         ok = wa_quitter_groupe(tontine["whatsapp_groupe"])
@@ -1376,7 +1376,7 @@ def verifier_dettes_badf_impayees():
                     f"*{jours} jours* de retard sur votre reversement BADF.\n\n"
                     f"Montant dû : *{total_du:,} FCFA*\n"
                     f"Dossiers en retard : *{nb_dettes}*\n\n"
-                    + (f"🚪 *TontineBot Pro a quitté vos groupes :*\n"
+                    + (f"🚪 *Katechon OS a quitté vos groupes :*\n"
                        + "\n".join(f"  • {g}" for g in groupes_quittes) + "\n\n"
                        if groupes_quittes else "") +
                     f"Le service sera rétabli dès règlement complet.\n\n"
@@ -1384,7 +1384,7 @@ def verifier_dettes_badf_impayees():
                     f"  MTN    : *{NUMERO_BADF_MTN}*\n"
                     f"  Orange : *{NUMERO_BADF_ORANGE}*\n\n"
                     f"Envoyez *PAIEMENT_BADF <code>* au bot pour rétablir le service.\n\n"
-                    f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+                    f"_KATECHON OS — BADF Ltd_"
                 )
 
                 # Suspendre l'accès admin en base
@@ -1414,7 +1414,7 @@ def verifier_dettes_badf_impayees():
                     f"Sans règlement dans les *24 heures*, votre accès au menu admin "
                     f"sera *automatiquement suspendu*.\n\n"
                     + texte_codes_ussd_pour_admin(total_du) + "\n\n"
-                    f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+                    f"_KATECHON OS — BADF Ltd_"
                 )
 
             # ── Niveau 1 — 24h à 48h ─────────────────────────────────────
@@ -1429,7 +1429,7 @@ def verifier_dettes_badf_impayees():
                     f"Montant dû : *{total_du:,} FCFA*\n"
                     f"Dossiers   : *{nb_dettes}*\n\n"
                     + texte_codes_ussd_pour_admin(total_du) + "\n\n"
-                    f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+                    f"_KATECHON OS — BADF Ltd_"
                 )
 
         # ── Rapport owner ─────────────────────────────────────────────────
@@ -1458,7 +1458,7 @@ def verifier_dettes_badf_impayees():
                     f"🟠 *{len(admins_niveau2)} admin(s) avertis* — retard 48-72h"
                 )
 
-            lignes.append(f"\n_TontineBot Pro — BADF Ltd_")
+            lignes.append(f"\n_Katechon OS — BADF Ltd_")
             wa_owner("\n".join(lignes))
 
     except Exception as e:

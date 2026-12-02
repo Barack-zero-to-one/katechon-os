@@ -132,12 +132,12 @@ def _envoyer_config_dm_admins(admins_list: list, group_id: str, nom_groupe: str,
             }
         try:
             wa_prive(admin_wa,
-                f"Bonjour{salut} ! Je suis TontineBot Pro dans *{nom_groupe}*.\n\n"
+                f"Bonjour{salut} ! Je suis Katechon OS dans *{nom_groupe}*.\n\n"
                 "Configurez votre tontine en *3 questions*.\n\n"
                 "Question *1/3*\n\n"
                 "Quel est le *montant de cotisation* ? (en FCFA)\n"
                 "Exemple : *5000*\n\n"
-                "_TontineBot Pro - BADF Ltd_"
+                "_Katechon OS - BADF Ltd_"
             )
             sent += 1
         except Exception:
@@ -173,7 +173,7 @@ def _refuser_liaison_groupe(tontine: dict, group_id: str, group_name: str):
     texte = (f"⚠️ *TENTATIVE DE LIAISON REFUSÉE — {tontine['nom']}*\n\n"
              f"Un autre groupe WhatsApp portant le nom de votre tontine a ajouté le bot et a "
              f"tenté de s'y lier. Ses membres ne sont pas inscrits : rien n'a changé.\n"
-             f"Groupe : {group_id}\n\n_TontineBot Pro - BADF Ltd_")
+             f"Groupe : {group_id}\n\n_Katechon OS - BADF Ltd_")
     wa_owner(texte)
     conn = get_conn()
     try:
@@ -240,10 +240,10 @@ def _bot_ajoute_groupe(group_id: str, group_name: str, participants: list = []):
 
             _t.sleep(2)
             _wa_send_group_chatid(group_id,
-                f"🏛️ *{tontine['nom']} — TontineBot Pro*\n\n"
+                f"🏛️ *{tontine['nom']} — Katechon OS*\n\n"
                 f"🛡️ *CADRE JURIDIQUE ET SÉCURITÉ ANTIFRAUDE*\n\n"
                 f"Pour le confort et la protection absolue des fonds de nos membres honnêtes, "
-                f"*TontineBot Pro* opère sous un protocole de sécurité strict :\n\n"
+                f"*Katechon OS* opère sous un protocole de sécurité strict :\n\n"
                 f"*Conformité Institutionnelle :* Notre infrastructure est alignée sur les exigences "
                 f"du règlement *COBAC R-2019/01* et collabore activement avec l'*ANIF* "
                 f"(Agence Nationale d'Investigation Financière) ainsi que la *Police Judiciaire*.\n\n"
@@ -266,7 +266,7 @@ def _bot_ajoute_groupe(group_id: str, group_name: str, participants: list = []):
                 f"transactions validées* via notre système, recevez "
                 f"*1 000 FCFA de crédit de communication* "
                 f"tous réseaux (Orange, MTN, Camtel).\n\n"
-                f"_Avec TontineBot Pro, construisons ensemble une épargne forte, transparente "
+                f"_Avec Katechon OS, construisons ensemble une épargne forte, transparente "
                 f"et sans stress. Bienvenue dans l'ère de la tontine professionnelle._"
             ))
             if admin:
@@ -312,16 +312,16 @@ def _bot_ajoute_groupe(group_id: str, group_name: str, participants: list = []):
             f"ID : {group_id}\n\n"
             "Aucun admin détecté via API.\n"
             "Demandez à l'admin de m'écrire en DM pour configurer.\n\n"
-            "_TontineBot Pro - BADF Ltd_"
+            "_Katechon OS - BADF Ltd_"
         )
         log_audit("BOT_ADDED_GROUPE_INCONNU",
                   f"Groupe:{group_id} Nom:{nom_groupe} (pas d'admin détecté)")
         return
 
     _wa_send_group_chatid(group_id,
-        "🔧 *Configuration TontineBot Pro en cours...*\n"
+        "🔧 *Configuration Katechon OS en cours...*\n"
         "L'administrateur du groupe reçoit les instructions en message privé.\n\n"
-        "_TontineBot Pro - BADF Ltd_"
+        "_Katechon OS - BADF Ltd_"
     )
     _envoyer_config_dm_admins(admins_list, group_id, nom_groupe, participants)
 
@@ -515,14 +515,14 @@ def traiter_config_tontine(wa: str, texte: str) -> Optional[str]:
                 conn2.commit()
                 release_conn(conn2)
             _wa_send_groupe(group_id,
-                f"🤖 *TontineBot Pro — {group_name}*\n"
+                f"🤖 *Katechon OS — {group_name}*\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                 f"Tontine configurée avec succès !\n\n"
                 f"✅ *{inscrits} membre(s) auto-inscrit(s)* — inscription automatique, aucune démarche requise pour l'instant.\n\n"
                 f"📸 Continuez à envoyer vos screenshots de cotisation comme d'habitude.\n\n"
                 f"📋 La vérification d'identité (KYC) sera demandée à chacun "
                 f"à la *fin du cycle en cours*.\n\n"
-                f"_TontineBot Pro — BADF Ltd_"
+                f"_Katechon OS — BADF Ltd_"
             )
         else:
             _wa_send_groupe(group_id, msg_intro_groupe(
@@ -556,7 +556,7 @@ def traiter_config_tontine(wa: str, texte: str) -> Optional[str]:
             f"{msg_statut}\n\n"
             "Envoyez maintenant la liste de passage :\n"
             "*01- Prenom JJ/MM/AA*\n"
-            "_TontineBot Pro - BADF Ltd_"
+            "_Katechon OS - BADF Ltd_"
         )
 
     return None
@@ -662,7 +662,7 @@ def _groupe_liste_cotisations(wa_admin: str, group_id: str) -> str:
         *(([f"💼 FMP BADF {int(fmp_pct*100)}%  : *{total_fmp:,} FCFA*",
             f"📦 Net tontine  : *{net_tontine:,} FCFA*"]) if total_fmp > 0 else []),
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        f"_TontineBot Pro — BADF Ltd_",
+        f"_Katechon OS — BADF Ltd_",
     ]
 
     log_audit("LISTE_GROUPE", f"Admin:{wa_admin} Tontine:{tid} {nb_ok}/{nb_total}", wa_admin)
@@ -698,9 +698,9 @@ def _traiter_commande_groupe(wa: str, texte: str, group_id: str, group_name: str
         nom = grp_name or group_name or group_id
         if admins_list:
             _wa_send_group_chatid(group_id,
-                "🔧 *Configuration TontineBot Pro en cours...*\n"
+                "🔧 *Configuration Katechon OS en cours...*\n"
                 "L'administrateur reçoit les instructions en message privé.\n\n"
-                "_TontineBot Pro - BADF Ltd_"
+                "_Katechon OS - BADF Ltd_"
             )
             participants_list = _greenapi_get_group_members(group_id)
             _envoyer_config_dm_admins(admins_list, group_id, nom, participants_list)
@@ -793,7 +793,7 @@ def _groupe_rappel_manuel(wa_admin: str, group_id: str) -> str:
         return (
             f"✅ *{tontine['nom']}*\n\n"
             f"Tous les membres ont cotisé aujourd'hui ! 🎉\n\n"
-            f"_TontineBot Pro — BADF Ltd_"
+            f"_Katechon OS — BADF Ltd_"
         )
 
     mentions = "\n".join(f"  @{m['nom_complet']}" for m in retards)
@@ -816,7 +816,7 @@ def _groupe_rappel_manuel(wa_admin: str, group_id: str) -> str:
         f"📱 Virez *{tontine['montant_place']:,} FCFA* → *{num_col}*\n"
         f"📸 Puis envoyez votre screenshot ici.\n\n"
         f"⏰ Heure limite : *{tontine['heure_limite']}*\n\n"
-        f"_TontineBot Pro — BADF Ltd_"
+        f"_Katechon OS — BADF Ltd_"
     )
 
 

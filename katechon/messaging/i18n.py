@@ -21,14 +21,14 @@ _PIED_FR = f"{_SEP}\n_Tapez *menu*_"
 _PIED_EN = f"{_SEP}\n_Type *menu*_"
 
 _BIENVENUE_DM_FR = (
-    "🏦 *Bienvenue sur TontineBot Pro — BADF Ltd*\n"
+    "🏦 *Bienvenue sur Katechon OS — BADF Ltd*\n"
     "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
     "Votre compte est actif.\n\n"
     "Tapez *menu* pour voir vos tontines et options.\n\n"
     "_BADF Ltd — Technologie au service du prochain_"
 )
 _BIENVENUE_DM_EN = (
-    "🏦 *Welcome to TontineBot Pro — BADF Ltd*\n"
+    "🏦 *Welcome to Katechon OS — BADF Ltd*\n"
     "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
     "Your account is active.\n\n"
     "Type *menu* to see your tontines and options.\n\n"
@@ -62,7 +62,7 @@ _FR = {
 
     # ── Accueil et collecte du prénom ────────────────────────────────────────
     "kyc.demande_nom": (
-        "👋 Bienvenue sur *TontineBot Pro* — BADF Ltd\n\n"
+        "👋 Bienvenue sur *Katechon OS* — BADF Ltd\n\n"
         "Une seule question pour personnaliser votre espace :\n\n"
         "Quel est votre *prénom ou surnom* ?"
     ),
@@ -80,10 +80,10 @@ _FR = {
         "👋 Bienvenue *{nom}* !\n\n"
         "Votre compte a été configuré par votre admin.\n"
         "Tapez *menu* pour voir vos options.\n\n"
-        "_TontineBot Pro — BADF Ltd_"
+        "_Katechon OS — BADF Ltd_"
     ),
     "membre.menu": (
-        "🏦 *BARACK CORP — MON ESPACE*\n"
+        "🏦 *KATECHON OS — MON ESPACE*\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         "1️⃣  Mon solde & statut\n"
         "2️⃣  Mes tontines\n"
@@ -99,7 +99,7 @@ _FR = {
         "_Tapez le numéro de votre choix_"
     ),
     "membre.profil": (
-        f"📊 *MON PROFIL BARACK CORP*\n"
+        f"📊 *MON PROFIL KATECHON OS*\n"
         f"{_SEP}\n"
         "👤 {nom}\n"
         "📱 {wa}\n"
@@ -144,7 +144,7 @@ _FR = {
         "Montant : *{total:,} FCFA*\n\n"
         "📱 Virez vers : *{numero}*\n"
         "📸 Puis envoyez le *screenshot* dans le groupe WhatsApp.\n\n"
-        "_TontineBot Pro — BADF Ltd_"
+        "_Katechon OS — BADF Ltd_"
     ),
     "membre.paiement_periodes": " ({n} périodes)",
     "membre.paiement_cotisation": (
@@ -153,7 +153,7 @@ _FR = {
         "Montant : *{total:,} FCFA*\n\n"
         "📱 Virez *{mise:,} FCFA* vers le numéro de collecte de votre admin.\n"
         "📸 Puis envoyez le screenshot dans le groupe WhatsApp.\n\n"
-        "_TontineBot Pro — BADF Ltd_"
+        "_Katechon OS — BADF Ltd_"
     ),
     "membre.erreur_paiement": "❌ Erreur paiement. Contactez un admin.",
     "membre.signalement": "📣 *SIGNALEMENT*\nDécrivez votre problème en détail :",
@@ -201,10 +201,10 @@ _FR = {
         "📸 Envoyez le screenshot en DM à ce bot.\n"
         "   Réf obligatoire dans le message : `{ref}`\n\n"
         "Dès confirmation, votre compte sera basculé vers *{nouveau}*.\n\n"
-        "_TontineBot Pro — BADF Ltd_"
+        "_Katechon OS — BADF Ltd_"
     ),
     "membre.aide": (
-        "ℹ️ *AIDE — BARACK CORP*\n"
+        "ℹ️ *AIDE — KATECHON OS*\n"
         f"{_SEP}\n"
         "📱 MTN : *✱126✱MONTANT✱CODE#* (MTN)\n"
         "📱 Orange : *#150✱MONTANT✱CODE#* (Orange)\n\n"
@@ -221,7 +221,7 @@ _FR = {
         "Si vous venez de vous inscrire, contactez un admin.\n"
         "_Tapez *menu*_"
     ),
-    "membre.rang_titre": f"📅 *MON RANG — BARACK CORP*\n{_SEP}",
+    "membre.rang_titre": f"📅 *MON RANG — KATECHON OS*\n{_SEP}",
     "membre.rang_ligne": (
         "🏦 *{nom}* — Cycle {cycle}\n"
         "   📌 Vous êtes *n°{ordre}* dans la liste\n"
@@ -237,7 +237,7 @@ _FR = {
         "La caution est prélevée au moment du bouffage.\n"
         "_Tapez *menu*_"
     ),
-    "membre.caution_titre": f"🔒 *MA CAUTION — BARACK CORP*\n{_SEP}\n💰 Total bloqué : *{{total:,}} FCFA*\n",
+    "membre.caution_titre": f"🔒 *MA CAUTION — KATECHON OS*\n{_SEP}\n💰 Total bloqué : *{{total:,}} FCFA*\n",
     "membre.caution_condition": "Libérée quand vous cotisez pour *{n}* membre(s) restants",
     "membre.caution_ligne": "{icone} *{nom}* — {statut}\n   {montant:,} FCFA ({pct}%) | Bouffage : {date}\n",
     "membre.caution_ligne_condition": "   _{condition}_",
@@ -272,7 +272,7 @@ _EN = {
     "langue.groupe_ok": "✅ The group language is now *English*.",
 
     "kyc.demande_nom": (
-        "👋 Welcome to *TontineBot Pro* — BADF Ltd\n\n"
+        "👋 Welcome to *Katechon OS* — BADF Ltd\n\n"
         "Just one question to set up your space:\n\n"
         "What is your *first name or nickname*?"
     ),
@@ -289,10 +289,10 @@ _EN = {
         "👋 Welcome *{nom}*!\n\n"
         "Your account was set up by your admin.\n"
         "Type *menu* to see your options.\n\n"
-        "_TontineBot Pro — BADF Ltd_"
+        "_Katechon OS — BADF Ltd_"
     ),
     "membre.menu": (
-        "🏦 *BARACK CORP — MY SPACE*\n"
+        "🏦 *KATECHON OS — MY SPACE*\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         "1️⃣  My balance & status\n"
         "2️⃣  My tontines\n"
@@ -308,7 +308,7 @@ _EN = {
         "_Type the number of your choice_"
     ),
     "membre.profil": (
-        f"📊 *MY BARACK CORP PROFILE*\n"
+        f"📊 *MY KATECHON OS PROFILE*\n"
         f"{_SEP}\n"
         "👤 {nom}\n"
         "📱 {wa}\n"
@@ -353,7 +353,7 @@ _EN = {
         "Amount: *{total:,} FCFA*\n\n"
         "📱 Send to: *{numero}*\n"
         "📸 Then post the *screenshot* in the WhatsApp group.\n\n"
-        "_TontineBot Pro — BADF Ltd_"
+        "_Katechon OS — BADF Ltd_"
     ),
     "membre.paiement_periodes": " ({n} periods)",
     "membre.paiement_cotisation": (
@@ -362,7 +362,7 @@ _EN = {
         "Amount: *{total:,} FCFA*\n\n"
         "📱 Send *{mise:,} FCFA* to your admin's collection number.\n"
         "📸 Then post the screenshot in the WhatsApp group.\n\n"
-        "_TontineBot Pro — BADF Ltd_"
+        "_Katechon OS — BADF Ltd_"
     ),
     "membre.erreur_paiement": "❌ Payment error. Contact an admin.",
     "membre.signalement": "📣 *REPORT A PROBLEM*\nDescribe your problem in detail:",
@@ -410,10 +410,10 @@ _EN = {
         "📸 Send the screenshot to this bot in a private message.\n"
         "   Required reference in the message: `{ref}`\n\n"
         "Once confirmed, your account will move to *{nouveau}*.\n\n"
-        "_TontineBot Pro — BADF Ltd_"
+        "_Katechon OS — BADF Ltd_"
     ),
     "membre.aide": (
-        "ℹ️ *HELP — BARACK CORP*\n"
+        "ℹ️ *HELP — KATECHON OS*\n"
         f"{_SEP}\n"
         "📱 MTN: *✱126✱AMOUNT✱CODE#* (MTN)\n"
         "📱 Orange: *#150✱AMOUNT✱CODE#* (Orange)\n\n"
@@ -431,7 +431,7 @@ _EN = {
         "If you have just joined, contact an admin.\n"
         "_Type *menu*_"
     ),
-    "membre.rang_titre": f"📅 *MY RANK — BARACK CORP*\n{_SEP}",
+    "membre.rang_titre": f"📅 *MY RANK — KATECHON OS*\n{_SEP}",
     "membre.rang_ligne": (
         "🏦 *{nom}* — Cycle {cycle}\n"
         "   📌 You are *no. {ordre}* on the list\n"
@@ -447,7 +447,7 @@ _EN = {
         "The deposit is taken when you receive your payout.\n"
         "_Type *menu*_"
     ),
-    "membre.caution_titre": f"🔒 *MY DEPOSIT — BARACK CORP*\n{_SEP}\n💰 Total held: *{{total:,}} FCFA*\n",
+    "membre.caution_titre": f"🔒 *MY DEPOSIT — KATECHON OS*\n{_SEP}\n💰 Total held: *{{total:,}} FCFA*\n",
     "membre.caution_condition": "Released once you have contributed for the *{n}* remaining member(s)",
     "membre.caution_ligne": "{icone} *{nom}* — {statut}\n   {montant:,} FCFA ({pct}%) | Payout: {date}\n",
     "membre.caution_ligne_condition": "   _{condition}_",
