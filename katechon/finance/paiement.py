@@ -724,7 +724,7 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
            f"En attente du numéro Mobile Money...\n"
            f"⏱ Délai : 2 heures\n\n")
         +
-        f"_TontineBot Pro — BADF Ltd_"
+        f"_Katechon OS — BADF Ltd_"
     )
 
     log_audit("BOUFFAGE_DECLENCHE",
@@ -821,7 +821,7 @@ def traiter_reponse_numero_bouffage(wa: str, texte: str, membre: dict):
             f"Effectuez le virement, puis tapez :\n"
             f"*admin {bouffage['tontine_nom']}* puis "
             + " et ".join(f"*BOUFFAGE_VIRE {r['id']}*" for r in regles) + "\n\n"
-            f"_TontineBot Pro — BADF Ltd_"
+            f"_Katechon OS — BADF Ltd_"
         )
         return _t("bouf.numero_ok", langue_ou_fr(wa, conn), numero=numero)
     finally:
@@ -1099,7 +1099,7 @@ def _verifier_fin_cycle(conn, tontine_id: int):
             f"Tous les bouffages ont été effectués avec succès.\n\n"
             f"Votre administrateur vous informera prochainement "
             f"de la suite — nouveau cycle ou clôture définitive.\n\n"
-            f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+            f"_KATECHON OS — BADF Ltd_"
         )
 
     # Rapport de ponctualité + ordre PROPOSÉ (bot propose, admin dispose).
@@ -1135,7 +1135,7 @@ def _verifier_fin_cycle(conn, tontine_id: int):
             f"  1. Tapez *admin {tontine['nom']}*\n"
             f"  2. Puis tapez *NOUVEAU_CYCLE* pour repartir avec les mêmes membres\n"
             f"     ou *CLOTURER* pour clôturer définitivement cette tontine\n\n"
-            f"_TontineBot Pro — BADF Ltd_"
+            f"_Katechon OS — BADF Ltd_"
         )
         wa_prive(adm["whatsapp"], msg)
 
@@ -1313,7 +1313,7 @@ def demarrer_nouveau_cycle(tontine_id: int, admin_wa: str) -> str:
                 f"de la liste de bouffage — la ponctualité paie.\n\n"
                 f"Les cotisations reprennent normalement.\n"
                 f"Envoyez vos screenshots dans ce groupe après chaque virement.\n\n"
-                f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+                f"_KATECHON OS — BADF Ltd_"
             )
 
         release_conn(conn)
@@ -1349,9 +1349,9 @@ def cloturer_tontine(tontine_id: int, admin_wa: str) -> str:
                 f"🏁 *TONTINE CLÔTURÉE — {tontine['nom']}*\n\n"
                 f"Cette tontine est officiellement terminée.\n"
                 f"Merci à tous les membres pour leur sérieux et leur confiance.\n\n"
-                f"TontineBot Pro se retire de ce groupe.\n"
+                f"Katechon OS se retire de ce groupe.\n"
                 f"À bientôt sur le réseau BADF Ltd 🤝\n\n"
-                f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+                f"_KATECHON OS — BADF Ltd_"
             )
             import time as _t; _t.sleep(3)
             wa_quitter_groupe(tontine["whatsapp_groupe"])
@@ -1396,7 +1396,7 @@ def rapport_dettes_badf_admin(admin_wa: str) -> str:
         f"  MTN    : *{NUMERO_BADF_MTN}*\n"
         f"  Orange : *{NUMERO_BADF_ORANGE}*\n\n"
         f"Envoyez *PAIEMENT_BADF <code>* au bot après le virement.\n\n"
-        f"_Barack & AI Development Facilities Ltd_"
+        f"_KATECHON OS_"
     )
 
 
@@ -1443,7 +1443,7 @@ def enregistrer_paiement_badf(admin_wa: str, code_transaction: str) -> str:
             retabli_txt = (
                 f"\n\n✅ *Service rétabli sur vos tontines :*\n"
                 + "\n".join(f"  • {g}" for g in groupes_retablis)
-                + f"\n\n_TontineBot Pro a été réintégré. "
+                + f"\n\n_Katechon OS a été réintégré. "
                   f"Rajoutez le bot dans les groupes concernés._"
             )
             wa_owner(
@@ -1618,7 +1618,7 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
         f"  ▪ Compensation groupe : *{compense:,} FCFA*\n"
         f"  ▪ Reversé à BADF      : *{reliquat:,} FCFA*\n\n"
         f"_{note}_\n\n"
-        f"_TontineBot Pro — BADF Ltd_"
+        f"_Katechon OS — BADF Ltd_"
     )
 
     # Notifier le fugitif
@@ -1628,7 +1628,7 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
            compense=compense, reliquat=reliquat)
         + (_t("caution.saisie_reste", lang, reste=montant_du - montant_caution)
            if montant_du > montant_caution else "") +
-        "_Barack & AI Development Facilities Ltd — BADF Ltd_"
+        "_KATECHON OS — BADF Ltd_"
     )
 
     return {
@@ -1702,7 +1702,7 @@ def verifier_et_liberer_cautions():
                 f"🔓 *CAUTION À LIBÉRER — {c['tontine_nom']}*\n\n"
                 f"Le membre *{c['nom_complet']}* a honoré toutes ses cotisations.\n"
                 f"Veuillez lui reverser sa caution : *{c['montant']:,} FCFA*\n\n"
-                f"_TontineBot Pro — BADF Ltd_"
+                f"_Katechon OS — BADF Ltd_"
             )
 
             log_audit("CAUTION_LIBEREE_AUTO",

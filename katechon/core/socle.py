@@ -615,7 +615,7 @@ NGROK_TOKEN   = os.getenv("NGROK_TOKEN",  "")
 # ── Divers repris du bot : ancien montant IRA, groupe admin, enregistrement des admins ──
 MONTANT_IRA      = 150     # DÉPRÉCIÉ — conservé le temps de migrer les anciens messages
 
-GROUPE_ADMIN = "Admin Barack Corp"
+GROUPE_ADMIN = "Admin Katechon OS"
 
 def enregistrer_admins_groupe(tontine_id: int, admins: list) -> None:
     """

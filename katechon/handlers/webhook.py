@@ -74,7 +74,7 @@ ERREURS_TRANSITOIRES = (psycopg2.OperationalError, psycopg2.InterfaceError, pg_p
 
 def webhook_whatsapp_verify():
     """Health check — Green API n'utilise pas de challenge GET."""
-    return jsonify({"status": "ok", "bot": "TontineBot Pro"}), 200
+    return jsonify({"status": "ok", "bot": "Katechon OS"}), 200
 
 
 def _traiter_groupe_participants(payload: dict):
@@ -532,7 +532,7 @@ def _reclasser_fraudeur(conn, membre: dict, tontine_id: int, wa: str, preuve: st
             f"{preuve}.\n"
             f"Son tour passe en fin de liste : position {r['position_avant']} → {r['position_apres']}, "
             f"nouvelle date *{nouvelle}*. Les membres qui le suivaient avancent d'un tour.\n\n"
-            f"_TontineBot Pro — BADF Ltd_")
+            f"_Katechon OS — BADF Ltd_")
     return r
 
 
@@ -630,7 +630,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                     f"L'image ressemble fortement à un reçu déjà soumis "
                     f"(possible re-compression d'un ancien). Vérifiez la référence "
                     f"de transaction avant de confirmer.\n\n"
-                    f"_TontineBot Pro — BADF Ltd_")
+                    f"_Katechon OS — BADF Ltd_")
 
         # ── Lecture automatique du screenshot (OCR local Tesseract) ───────────
         lecture = lire_screenshot_mobile_money(image_bytes)
@@ -659,7 +659,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                         f"Membre : *{membre['nom_complet']}*\n"
                         f"Référence de transaction *{ref_norm}* déjà utilisée — "
                         f"reçu recyclé rejeté automatiquement.\n\n"
-                        f"_TontineBot Pro — BADF Ltd_")
+                        f"_Katechon OS — BADF Ltd_")
                 proprio = fetchone(conn, """SELECT membre_id FROM references_transaction
                                             WHERE tontine_id=%s AND reference_norm=%s""",
                                    (adhesion["tontine_id"], ref_norm))
@@ -693,7 +693,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                             f"Écart        : *{ecart_pct:.0f}%*\n\n"
                             f"⚠️ Le montant du screenshot ne correspond pas.\n"
                             f"Vérifiez avant de confirmer — possible screenshot modifié.\n\n"
-                            f"_TontineBot Pro — BADF Ltd_"
+                            f"_Katechon OS — BADF Ltd_"
                         )
                     log_audit("MONTANT_SUSPECT",
                               f"Membre:{membre['id']} Lu:{montant_lu} Attendu:{montant_attendu}",
@@ -710,7 +710,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                         f"Membre : *{membre['nom_complet']}*\n"
                         f"L'image soumise est *floue ou tronquée*.\n"
                         f"Vérifiez attentivement avant de confirmer.\n\n"
-                        f"_TontineBot Pro — BADF Ltd_"
+                        f"_Katechon OS — BADF Ltd_"
                     )
                 log_audit("SCREENSHOT_DOUTEUX",
                           f"Membre:{membre['id']} Confiance:{confiance}", wa)
@@ -735,7 +735,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                     f"  1. Tapez *admin {adhesion['nom']}*\n"
                     f"  2. Tapez *15* (Cotisations en attente)\n"
                     f"  3. Répondez *OUI* si reçu, *NON [raison]* sinon\n\n"
-                    f"_TontineBot Pro — BADF Ltd_"
+                    f"_Katechon OS — BADF Ltd_"
                 )
             log_audit("OCR_ECHEC_MANUAL",
                       f"Membre:{membre['id']} Tontine:{adhesion['tontine_id']}", wa)
@@ -769,7 +769,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                     f"  Nouveau      : *1* (en attente)\n\n"
                     f"⚠️ Vérifiez attentivement avant de confirmer.\n"
                     f"Un screenshot modifié (Photoshop) peut ressembler à un vrai.\n\n"
-                    f"_TontineBot Pro — BADF Ltd_"
+                    f"_Katechon OS — BADF Ltd_"
                 )
             log_audit("SCREENSHOT_MULTIPLE",
                       f"Membre:{membre['id']} | {nb_aujourd_hui+1}ème soumission aujourd'hui", wa)
@@ -838,7 +838,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
             f"{vision_txt}"
             f"Réf     : *#{cotis_id}*\n\n"
             f"Menu admin → option *15* pour confirmer.\n\n"
-            f"_TontineBot Pro — BADF Ltd_"
+            f"_Katechon OS — BADF Ltd_"
         )
         log_audit("SCREENSHOT_RECU",
                   f"Membre:{membre['id']} Places:{nb_places} "

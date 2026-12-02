@@ -245,7 +245,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"  MTN    : *{NUMERO_BADF_MTN}*\n"
                 f"  Orange : *{NUMERO_BADF_ORANGE}*\n\n"
                 f"Envoyez *PAIEMENT_BADF <code>* au bot pour débloquer votre accès.\n\n"
-                f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+                f"_KATECHON OS — BADF Ltd_"
             )
 
     # ── Décision de l'admin sur une alerte Trust Graph : DERNIER / BLOQUER / LAISSER <réf> [raison] ──
@@ -1169,7 +1169,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         release_conn(conn)
         log_audit("EXCLUSION", f"{d['cas_mbr_nom']} — {raison}", d["cas_wa"])
         wa_prive(d["cas_wa"],
-            f"🚫 *EXCLUSION — BARACK CORP*\n"
+            f"🚫 *EXCLUSION — KATECHON OS*\n"
             f"Vous avez été exclu définitivement de la tontine *{tnom}*.\n"
             f"Raison : {raison}\n\n" + msg_dissuasion(wa)
         )
@@ -1552,7 +1552,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"🕐 Limite cotisations    : *{t_new['heure_limite']}*\n"
                 f"🕐 Rappel non-cotisants  : *{t_new['heure_rappel']}*\n"
                 f"🏆 Bouffage              : *{t_new['heure_bouffage']}*\n\n"
-                f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+                f"_KATECHON OS — BADF Ltd_"
             )
 
         sess["etape"] = "menu"
@@ -1881,7 +1881,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         if not tontine.get("bot_est_admin"):
             return (
                 "❌ *Le bot n\'est pas admin de ce groupe.*\n\n"
-                "Promouvez d\'abord TontineBot Pro au rang d\'administrateur "
+                "Promouvez d\'abord Katechon OS au rang d\'administrateur "
                 "dans les paramètres du groupe WhatsApp."
             )
 
@@ -1900,7 +1900,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                     f"🚪 *{tontine['nom']} — BADF Ltd*\n\n"
                     f"Vous avez été retiré de ce groupe par l\'administration.\n"
                     f"Motif : _{raison}_\n\n"
-                    f"_TontineBot Pro — BADF Ltd_"
+                    f"_Katechon OS — BADF Ltd_"
                 )
             note = ("\n_Son compte reste actif en base. "
                     "Utilisez option 5 pour suspendre ou option 9E pour exclure._"
@@ -1919,7 +1919,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     # ── Option 0 : Aide admin ────────────────────────────────────────────
     elif texte == "0" and sess["etape"] == "menu":
         return (
-            "ℹ️ *AIDE ADMIN — BARACK CORP*\n"
+            "ℹ️ *AIDE ADMIN — KATECHON OS*\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
             "• *admin [NOM]* → ouvrir menu admin\n"
             "• *KICK +237XXXXXXXXX* → retirer du groupe\n"

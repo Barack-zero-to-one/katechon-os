@@ -606,7 +606,7 @@ def init_db():
             log.error(f"❌ Tables manquantes après init_db : {manquantes}")
             log.error("   Exécutez create_db_v917.sql manuellement dans psql.")
         else:
-            log.info("✅ PostgreSQL TontineBot Pro v9.18 — toutes les tables présentes.")
+            log.info("✅ PostgreSQL Katechon OS v9.18 — toutes les tables présentes.")
     except Exception as e:
         log.error(f"❌ init_db commit ERREUR : {e}")
         conn.rollback()
