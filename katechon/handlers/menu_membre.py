@@ -328,9 +328,17 @@ def traiter_menu_membre(wa: str, texte: str, est_media: bool = False) -> str:
         return t("membre.signalement", lang)
 
     elif sess.get("etape") == "signalement":
+        conn = get_conn()
+        try:
+            tontines = ", ".join(r["nom"] for r in fetchall(conn, """SELECT t.nom FROM adhesions a
+                JOIN tontines t ON t.id = a.tontine_id WHERE a.membre_id=%s ORDER BY t.id""",
+                (membre["id"],))) or "aucune"
+        finally:
+            release_conn(conn)
         wa_admin(
-            f"📣 *SIGNALEMENT MEMBRE*\n"
+            f"🎧 *SERVICE CLIENT — NOUVELLE RÉCLAMATION*\n"
             f"👤 {membre['nom_complet']} ({wa})\n"
+            f"🏦 Tontine(s) : {tontines}\n"
             f"📝 {texte}"
         )
         log_audit("SIGNALEMENT", texte, wa)

@@ -92,7 +92,7 @@ _FR = {
         "5️⃣  Historique paiements\n"
         "6️⃣  Payer une cotisation\n"
         "7️⃣  Paiement avancé (plusieurs périodes)\n"
-        "8️⃣  Signaler un problème\n"
+        "8️⃣  Service client\n"
         "9️⃣  Changer mon numéro Mobile Money\n"
         "0️⃣  Aide\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -156,8 +156,9 @@ _FR = {
         "_Katechon OS — BADF Ltd_"
     ),
     "membre.erreur_paiement": "❌ Erreur paiement. Contactez un admin.",
-    "membre.signalement": "📣 *SIGNALEMENT*\nDécrivez votre problème en détail :",
-    "membre.signalement_ok": "✅ Transmis aux admins. Réponse sous 24h.\n_Tapez *menu*_",
+    "membre.signalement": "🎧 *SERVICE CLIENT*\nDécrivez votre problème en détail :",
+    "membre.signalement_ok": ("✅ Votre message a été transmis au *service client Katechon OS*. "
+                              "Réponse sous 24h.\n_Tapez *menu*_"),
     "membre.tg_momo_intro": (
         "📱 *Numéro Mobile Money de retrait*\n"
         "Votre compte est lié à Telegram : ce numéro est celui qui reçoit votre bouffage.\n\n"
@@ -167,6 +168,7 @@ _FR = {
     "membre.momo_illisible": ("❌ Numéro ou opérateur non reconnu. Exemple : *MTN +237690123456*\n"
                               "Tapez *0* pour annuler."),
     "membre.tg_momo_confirm": ("Votre bouffage sera versé sur *{numero}* ({operateur} Money).\n\n"
+                               "Êtes-vous sûr que c'est ce numéro ?\n"
                                "Répondez *OUI* pour confirmer, ou *0* pour annuler."),
     "membre.tg_momo_annule": "❌ Annulé, votre numéro n'a pas changé.\n_Tapez *menu*_",
     "membre.tg_momo_ok": "✅ Numéro de retrait enregistré : *{numero}*.\n_Tapez *menu*_",
@@ -187,6 +189,7 @@ _FR = {
         "Ancien numéro : {ancien}\n"
         "Nouveau numéro : *{nouveau}*\n\n"
         "Frais : *{frais:,} FCFA*\n\n"
+        "Êtes-vous sûr que c'est ce numéro ?\n"
         "Tapez *OUI* pour confirmer et générer le lien de paiement.\n"
         "Tapez *0* pour annuler."
     ),
@@ -260,6 +263,7 @@ _FR = {
     "tg.recommence": f"D'accord, on recommence.\n\n{_NUMERO_FR}",
     "tg.illisible": f"❌ Numéro ou opérateur non reconnu.\n\n{_NUMERO_FR}",
     "tg.propose": ("Votre bouffage sera versé sur *{numero}* ({operateur} Money).\n\n"
+                   "Êtes-vous sûr que c'est ce numéro ?\n"
                    "Répondez *OUI* pour confirmer, ou n'importe quoi d'autre pour corriger."),
     "tg.compte_introuvable": "❌ Votre compte est introuvable. Recliquez le lien d'invitation.",
     "tg.tontine_fermee": "❌ Cette tontine n'est plus ouverte aux inscriptions. Votre numéro est enregistré.",
@@ -301,7 +305,7 @@ _EN = {
         "5️⃣  Payment history\n"
         "6️⃣  Pay a contribution\n"
         "7️⃣  Pay in advance (several periods)\n"
-        "8️⃣  Report a problem\n"
+        "8️⃣  Customer service\n"
         "9️⃣  Change my Mobile Money number\n"
         "0️⃣  Help\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -365,8 +369,9 @@ _EN = {
         "_Katechon OS — BADF Ltd_"
     ),
     "membre.erreur_paiement": "❌ Payment error. Contact an admin.",
-    "membre.signalement": "📣 *REPORT A PROBLEM*\nDescribe your problem in detail:",
-    "membre.signalement_ok": "✅ Sent to the admins. Answer within 24h.\n_Type *menu*_",
+    "membre.signalement": "🎧 *CUSTOMER SERVICE*\nDescribe your problem in detail:",
+    "membre.signalement_ok": ("✅ Your message has been sent to *Katechon OS customer service*. "
+                              "Answer within 24h.\n_Type *menu*_"),
     "membre.tg_momo_intro": (
         "📱 *Mobile Money payout number*\n"
         "Your account is linked to Telegram: this is the number that receives your payout.\n\n"
@@ -376,6 +381,7 @@ _EN = {
     "membre.momo_illisible": ("❌ Number or operator not recognised. Example: *MTN +237690123456*\n"
                               "Type *0* to cancel."),
     "membre.tg_momo_confirm": ("Your payout will be sent to *{numero}* ({operateur} Money).\n\n"
+                               "Are you sure this is the right number?\n"
                                "Reply *YES* to confirm, or *0* to cancel."),
     "membre.tg_momo_annule": "❌ Cancelled, your number has not changed.\n_Type *menu*_",
     "membre.tg_momo_ok": "✅ Payout number saved: *{numero}*.\n_Type *menu*_",
@@ -396,6 +402,7 @@ _EN = {
         "Old number: {ancien}\n"
         "New number: *{nouveau}*\n\n"
         "Fee: *{frais:,} FCFA*\n\n"
+        "Are you sure this is the right number?\n"
         "Type *YES* to confirm and get the payment details.\n"
         "Type *0* to cancel."
     ),
@@ -469,6 +476,7 @@ _EN = {
     "tg.recommence": f"All right, let's start again.\n\n{_NUMERO_EN}",
     "tg.illisible": f"❌ Number or operator not recognised.\n\n{_NUMERO_EN}",
     "tg.propose": ("Your payout will be sent to *{numero}* ({operateur} Money).\n\n"
+                   "Are you sure this is the right number?\n"
                    "Reply *YES* to confirm, or anything else to correct it."),
     "tg.compte_introuvable": "❌ Your account cannot be found. Click the invitation link again.",
     "tg.tontine_fermee": "❌ This tontine is no longer open for registration. Your number is saved.",
