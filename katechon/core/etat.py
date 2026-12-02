@@ -53,6 +53,12 @@ _rate_limiter = RateLimiter(max_per_key=RATE_LIMIT_MAX, max_global=RATE_LIMIT_GL
                             window=RATE_LIMIT_FENETRE)
 _sessions_lock    = threading.RLock()   # protège toutes les mutations _sessions_*
 
+# Langue de chaque personne, en mémoire (source : table preferences_langue) et choix
+# de langue en attente après la commande LANG ({identifiant: horodatage}).
+_langues:         dict = {}   # {identifiant: "fr" | "en"}
+_attente_langue:  dict = {}   # {identifiant: ts}
+_langues_lock     = threading.Lock()
+
 # ── Exécuteur borné pour le traitement des messages webhook ───────────────────
 # non-daemon → le process attend la fin des threads en cours avant de quitter
 # max_workers borné par MSG_WORKERS pour que la demande ne dépasse jamais maxconn DB

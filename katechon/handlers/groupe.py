@@ -20,6 +20,7 @@ from katechon.core.audit import log_audit
 from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn
 from katechon.core.etat import _groupes_intro_envoyes, _sessions_config, _sessions_lock, session_valide
 from katechon.core.health import healed
+from katechon.handlers.langue import MOTS_LANG, traiter_langue_groupe
 from katechon.messaging.messages import MSG_INTRO_GROUPE, msg_dm_admin_bienvenue, msg_intro_groupe, msg_kyc_groupe
 from katechon.core.socle import FRAIS_FMP, est_admin, est_owner, normaliser_numero
 from katechon.messaging.whatsapp import (
@@ -727,9 +728,19 @@ def _traiter_commande_groupe(wa: str, texte: str, group_id: str, group_name: str
 
     if not tontine:
         return
+
+    # LANG FR|EN : langue de la tontine, réservée à un admin de CETTE tontine ou au owner.
+    mots = cmd.split()
+    if mots and mots[0] in MOTS_LANG:
+        rep = traiter_langue_groupe(wa, mots, tontine)
+        if rep:
+            wa_groupe(group_id, rep)
+        return
+
     if not est_admin(wa) and not est_owner(wa):
         return
 
+    cmd = {"list": "liste", "remind": "rappel"}.get(cmd, cmd)   # alias anglais
     if cmd == "liste":
         rep = _groupe_liste_cotisations(wa, group_id)
         if rep:

@@ -496,6 +496,13 @@ def init_db():
             modifie_le  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             UNIQUE(score_id, admin_wa)
         )""",
+        # Langue choisie par une personne (membre, admin ou owner), indexée par son
+        # identifiant de connexion (+237… ou tg:…). Absente : français.
+        """CREATE TABLE IF NOT EXISTS preferences_langue (
+            identifiant TEXT        PRIMARY KEY,
+            langue      TEXT        NOT NULL CHECK(langue IN ('fr','en')),
+            modifie_le  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""",
     ]:
         try:
             c.execute("SAVEPOINT mig")
