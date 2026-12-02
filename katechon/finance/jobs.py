@@ -29,8 +29,10 @@ from katechon.core.socle import (
     DELAI_BLOCAGE_FUGUE,
     DELAI_SUSPENSION_HEURES,
     FRAIS_REACTIV,
+    IRA_CAP_PCT,
     IRA_CLIFF_PCT,
     IRA_DAILY_PCT,
+    IRA_FLOOR,
     NUMERO_BADF_MTN,
     NUMERO_BADF_ORANGE,
     PG_BIN,
@@ -803,7 +805,8 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
     if caution_mont > 0:
         bordereau += _t("bord.caution", lang, caution=caution_mont, pct=caution_pct)
     if total_ira > 0:
-        bordereau += _t("bord.ira", lang, ira=total_ira)
+        bordereau += _t("bord.ira", lang, ira=total_ira, pct=round(IRA_CLIFF_PCT * 100),
+                        plancher=IRA_FLOOR, jour=round(IRA_DAILY_PCT * 100), plafond=round(IRA_CAP_PCT * 100))
     if dette_cotis > 0:
         bordereau += _t("bord.cotis", lang, dette=dette_cotis, nb=cotis_manquantes, mise=t["montant_place"])
     bordereau += _t("bord.pied", lang, net=montant_net)

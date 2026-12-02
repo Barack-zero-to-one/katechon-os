@@ -22,7 +22,8 @@ from katechon.core.etat import _groupes_intro_envoyes, _sessions_config, _sessio
 from katechon.core.health import healed
 from katechon.handlers.langue import MOTS_LANG, traiter_langue_groupe
 from katechon.messaging.messages import MSG_INTRO_GROUPE, msg_dm_admin_bienvenue, msg_intro_groupe, msg_kyc_groupe
-from katechon.core.socle import FRAIS_FMP, est_admin, est_owner, normaliser_numero
+from katechon.core.socle import (FRAIS_FMP, IRA_CAP_PCT, IRA_CLIFF_PCT, IRA_DAILY_PCT, IRA_GRACE_MIN,
+                                 est_admin, est_owner, normaliser_numero)
 from katechon.messaging.whatsapp import (
     GREENAPI_BASE,
     GREENAPI_INSTANCE_ID,
@@ -254,7 +255,9 @@ def _bot_ajoute_groupe(group_id: str, group_name: str, participants: list = []):
                 + (f"• *FMP (Frais de Maintenance) :* {int(FRAIS_FMP*100)} % par cotisation "
                 f"_(Financement des serveurs ultra-sécurisés)_\n" if FRAIS_FMP > 0 else "")
                 + (
-                f"• *Discipline Collective (Retard) :* 150 FCFA / jour\n"
+                f"• *Discipline Collective (Retard) :* {round(IRA_CLIFF_PCT*100)} % de la mise dès "
+                f"{IRA_GRACE_MIN} min après l'heure limite fixée par l'admin, +{round(IRA_DAILY_PCT*100)} %/jour "
+                f"(plafond {round(IRA_CAP_PCT*100)} %)\n"
                 f"• *Réactivation :* 1 000 FCFA "
                 f"_(Après 48h de suspension sans cotisation et sans avoir prévenu l'Administrateur)_\n"
                 f"• *Mise à jour Dossier :* 250 FCFA _(Changement de numéro sécurisé)_\n\n"
