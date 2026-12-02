@@ -77,7 +77,7 @@ def traiter_menu_owner(wa: str, texte: str) -> str | None:
             f"Heure        : {datetime.now().strftime('%d/%m/%Y %H:%M:%S')}\n\n"
             f"Ce numéro a tenté d'accéder au tableau de bord owner.\n"
             f"Accès refusé. Aucune donnée n'a été transmise.\n\n"
-            f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+            f"_KATECHON OS — BADF Ltd_"
         )
         log_audit("TENTATIVE_USURPATION",
                   f"Mot-clé owner utilisé par {wa}", wa)
@@ -429,7 +429,7 @@ def _owner_tontines_actives() -> str:
 def _owner_reserve_badf() -> str:
     """Remplacé par rapport dettes BADF v9.17."""
     return rapport_dettes_badf_admin(OWNER_WA) or (
-        "💼 *DETTES BADF*\n\nAucune dette en attente aujourd'hui.\n\n_TontineBot Pro — BADF Ltd_"
+        "💼 *DETTES BADF*\n\nAucune dette en attente aujourd'hui.\n\n_Katechon OS — BADF Ltd_"
     )
 
 
@@ -592,7 +592,7 @@ def rapport_groupes_fin_journee():
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
             + ("✅ *PARFAIT — 100% de participation !*" if retards == 0
                else f"⚠️ *{retards} membre(s) en retard.*")
-            + f"\n\n_TontineBot Pro — BADF Ltd_"
+            + f"\n\n_Katechon OS — BADF Ltd_"
         )
 
     release_conn(conn)

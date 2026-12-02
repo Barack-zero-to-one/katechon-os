@@ -1,4 +1,4 @@
-"""KATECHON OS — package du bot TontineBot Pro (BADF Ltd).
+"""KATECHON OS — package du bot (BADF Ltd).
 
 Sous-paquets, ajoutés étape par étape (security d'abord, puis core et
 messaging, finance, handlers) :

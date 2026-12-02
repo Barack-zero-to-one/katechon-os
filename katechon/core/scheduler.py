@@ -206,7 +206,7 @@ def demarrer_scheduler():
     scheduler.add_job(lever_pauses_echues, "cron", hour=6, minute=5, id="pauses_echues")
 
     scheduler.start()
-    log.info("✅ Scheduler TontineBot Pro v9.18 démarré.")
+    log.info("✅ Scheduler Katechon OS v9.18 démarré.")
     return scheduler
 
 
@@ -308,7 +308,7 @@ def _initialiser(hote: str, port: int):
     """Étapes de démarrage, dans l'ordre : secrets, PostgreSQL, pool (arrêt
     propre enregistré aussitôt), tables, sessions, URL publique, scheduler."""
     log.info("━" * 60)
-    log.info("🚀 TontineBot Pro v9.18 — Barack & AI Development Facilities Ltd")
+    log.info("🚀 Katechon OS v9.18 — BADF Ltd")
     log.info("   BADF Ltd — Cameroun 🇨🇲")
     log.info("━" * 60)
     log.info(f"   Owner           : {OWNER_WA}")
@@ -381,5 +381,5 @@ def _initialiser(hote: str, port: int):
     _demarrage["initialise"] = True
     log.info("✅ Scheduler démarré.")
     log.info("━" * 60)
-    log.info("🟢 TontineBot Pro v9.18 — Prêt à recevoir des messages.")
+    log.info("🟢 Katechon OS v9.18 — Prêt à recevoir des messages.")
     log.info("━" * 60)

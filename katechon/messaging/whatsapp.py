@@ -314,7 +314,7 @@ def wa_kick_membre(group_id: str, wa_membre: str) -> bool:
 def wa_quitter_groupe(group_id: str) -> bool:
     """Envoie un message d'au revoir à tous les membres et marque la tontine clôturée."""
     _wa_send_groupe_direct(group_id,
-        "🏁 *Cycle terminé.*\nLe service TontineBot Pro se retire de cette tontine. "
+        "🏁 *Cycle terminé.*\nLe service Katechon OS se retire de cette tontine. "
         "Merci pour votre confiance.\n\n_BADF Ltd_")
     return True
 
@@ -365,8 +365,8 @@ def wa_groupe(group_id: str, message: str):
 def wa_admin(message: str):
     """Alerte ops (auto-ban, fraude, cas critiques) → DM direct à OWNER_WA.
 
-    NE PAS router via wa_groupe(GROUPE_ADMIN, ...) : GROUPE_ADMIN="Admin Barack
-    Corp" n'est pas un JID @g.us, et aucune tontine n'est jamais seedée sous ce
+    NE PAS router via wa_groupe(GROUPE_ADMIN, ...) : GROUPE_ADMIN="Admin Katechon
+    OS" n'est pas un JID @g.us, et aucune tontine n'est jamais seedée sous ce
     nom — wa_groupe() ne trouve alors rien et retourne silencieusement, sans
     log ni erreur. Le message n'est simplement jamais livré. wa_prive() sur un
     numéro réel est le seul canal qui fonctionne réellement ici.

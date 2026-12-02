@@ -20,7 +20,7 @@ __all__ = [
 ]
 
 # ── Identité du bot ───────────────────────────────────────────────────────
-BOT_NOM = os.getenv("BOT_NOM", "TontineBot Pro")
+BOT_NOM = os.getenv("BOT_NOM", "Katechon OS")
 
 
 # ── Messages CEMAC/ANIF conformes ─────────────────────────────────────────
@@ -28,8 +28,7 @@ MSG_DISSUASION = (
     "🔴🔴🔴 *ALERTE SÉCURITÉ — BADF Ltd* 🔴🔴🔴\n"
     "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
     "Ce message est généré automatiquement par le *Système de Détection "
-    "des Anomalies Financières (SDAF)* de Barack & AI Development "
-    "Facilities Ltd.\n\n"
+    "des Anomalies Financières (SDAF)* de KATECHON OS.\n\n"
     "⚖️ *CADRE LÉGAL APPLICABLE :*\n"
     "• Règlement COBAC R-2019/01 sur la surveillance des paiements mobiles\n"
     "• Loi n°2010/012 du 21 décembre 2010 relative à la cybersécurité\n"
@@ -49,7 +48,7 @@ MSG_DISSUASION = (
     "Passé ce délai, la procédure devient *irréversible*.\n\n"
     "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
     "_Réf. dossier : BADF-SDAF-{ref}_\n"
-    "_Barack & AI Development Facilities Ltd — BADF Ltd_"
+    "_KATECHON OS — BADF Ltd_"
 )
 
 
@@ -73,12 +72,12 @@ def msg_intro_groupe(nom_tontine: str, montant: int,
     """
     return (
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"🏛️ *BARACK & AI DEVELOPMENT FACILITIES Ltd — BADF Ltd*\n"
-        f"   *TontineBot Pro v9 — Plateforme de Gestion de Tontine*\n"
+        f"🏛️ *KATECHON OS — BADF Ltd*\n"
+        f"   *Katechon OS v9 — Plateforme de Gestion de Tontine*\n"
         f"   *Cameroun 🇨🇲 | Conformité COBAC R-2019/01 | ANIF*\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
         f"📋 *RÈGLEMENT INTÉRIEUR — {nom_tontine}*\n\n"
-        f"Ce groupe est placé sous administration du système *TontineBot Pro* de BADF Ltd. "
+        f"Ce groupe est placé sous administration du système *Katechon OS* de BADF Ltd. "
         f"Dès votre entrée dans ce groupe, *votre identifiant WhatsApp, votre adresse IP "
         f"de connexion et les métadonnées de votre session sont enregistrés automatiquement* "
         f"dans nos serveurs sécurisés. Ces données permettent une géolocalisation "
@@ -127,7 +126,7 @@ def msg_intro_groupe(nom_tontine: str, montant: int,
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"📲 *Enrôlement obligatoire :* tapez *menu* en DM à *{BOT_NOM}*\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"_Barack & AI Development Facilities Ltd — BADF Ltd_\n"
+        f"_KATECHON OS — BADF Ltd_\n"
         f"_« Utiliser la technologie pour servir le prochain avec intégrité »_"
     )
 
@@ -143,7 +142,7 @@ def msg_dm_admin_bienvenue(nom_tontine: str) -> str:
     """
     return (
         f"👋 *Bonjour, administrateur de {nom_tontine}*\n\n"
-        f"Je suis *TontineBot Pro*, votre assistant de gestion de tontine — BADF Ltd.\n\n"
+        f"Je suis *Katechon OS*, votre assistant de gestion de tontine — BADF Ltd.\n\n"
         f"Avant de commencer, voici exactement ce que vous devez faire "
         f"et ce que je fais à votre place.\n\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -207,7 +206,7 @@ def msg_dm_admin_bienvenue(nom_tontine: str) -> str:
         f"▪ *DEBLOQUER [ID]* — Débloquer un bouffage suspendu\n"
         f"▪ *ANNULER_ACCORD [ID]* — Retirer un accord pas encore versé\n"
         f"▪ *BOUFFAGE_COMPLET [ID] [raison]* — Accorder bouffage complet (cas grave)\n\n"
-        f"_Barack & AI Development Facilities Ltd — BADF Ltd_"
+        f"_KATECHON OS — BADF Ltd_"
     )
 
 
@@ -273,7 +272,7 @@ def msg_kyc_groupe(nom_tontine: str) -> str:
     return (
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"🏦 *BIENVENUE — {nom_tontine}*\n"
-        f"Barack & AI Development Facilities Ltd — BADF Ltd\n"
+        f"KATECHON OS — BADF Ltd\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
         f"📲 Pour rejoindre, tapez *menu* en *message privé* au bot.\n"
         f"C'est gratuit. 30 secondes.\n\n"
@@ -299,7 +298,7 @@ MENU_MEMBRE_TXT = t("membre.menu", "fr")
 
 
 MENU_ADMIN_TXT = (
-    "🔐 *ADMIN TONTINEBOT PRO*\n"
+    "🔐 *ADMIN KATECHON OS*\n"
     "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
     "1️⃣  *Rapport du jour*\n"
     "    └ Bilan cotisations & alertes\n"
