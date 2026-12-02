@@ -65,7 +65,8 @@ def msg_intro_groupe(nom_tontine: str, montant: int,
                      heure_ouverture: str = "05:00",
                      heure_rappel: str = "14:00",
                      heure_limite: str = "18:00",
-                     numero_collecte: str = "") -> str:
+                     numero_collecte: str = "",
+                     caution_pct: int = 10) -> str:
     """
     Génère le message d'introduction personnalisé pour chaque groupe.
     Appelé quand le bot est ajouté au groupe, ou manuellement par un admin.
@@ -101,7 +102,7 @@ def msg_intro_groupe(nom_tontine: str, montant: int,
         f"─────────────────────────────────────────────\n"
         f"📌 *ARTICLE 2 — RETENUES OBLIGATOIRES*\n"
         f"─────────────────────────────────────────────\n\n"
-        f"*I — Caution de Garantie Anti-Fugue : 10% de la cagnotte*\n"
+        f"*I — Caution de Garantie Anti-Fugue : {caution_pct}% de la cagnotte*\n"
         f"Retenue au moment du bouffage. Une seule issue selon votre comportement :\n"
         f"▪ *Restituée* si vous cotisez jusqu'à la fin du cycle sans incident\n"
         f"▪ *Saisie définitivement* en cas d'abandon, de disparition ou de défaut post-bouffage\n\n"
