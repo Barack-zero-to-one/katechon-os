@@ -197,6 +197,9 @@ def _bot_ajoute_groupe(evenement: dict):
     nouveau = evenement.get("new_chat_member") or {}
     if chat.get("type") not in ("group", "supergroup") or nouveau.get("status") not in ("member", "administrator"):
         return
+    # Un vrai ajout vient d'un ancien statut absent, « left » ou « kicked ». Une
+    # promotion en administrateur (member → administrator) n'est pas un ajout.
+    vrai_ajout = (evenement.get("old_chat_member") or {}).get("status") in (None, "left", "kicked")
     group_id = normaliser_numero(f"tg:{chat.get('id')}")
     titre = (chat.get("title") or "").strip()
     if not est_telegram(group_id) or not titre:
@@ -220,7 +223,7 @@ def _bot_ajoute_groupe(evenement: dict):
         log_audit("TELEGRAM_GROUPE_REFUSE", f"{titre} → {group_id} : ajouté par {par}, ni admin ni owner")
     elif autorise:
         log_audit("TELEGRAM_GROUPE_RELIE", f"{titre} → {group_id} par {par}")
-    elif not deja_relie and est_telegram(par):
+    elif not deja_relie and vrai_ajout and est_telegram(par):
         _configurer_nouveau_groupe(group_id, titre, par, (evenement.get("from") or {}).get("first_name", ""))
 
 
