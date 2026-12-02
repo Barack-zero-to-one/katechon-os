@@ -454,10 +454,29 @@ def traiter_config_tontine(wa: str, texte: str) -> Optional[str]:
             "Format : *+237690123456*"
         )
 
-    if etape == "collecte":
-        num = normaliser_numero(texte)
-        if not num or len(num) < 12 or num.startswith("tg:"):   # un id Telegram n'est pas un numéro MoMo
-            return "Numero invalide. Format : *+237690123456*"
+    if etape in ("collecte", "collecte_ok"):
+        # Le numéro où les membres enverront l'argent est relu et confirmé par OUI
+        # avant toute création : une faute de frappe ne doit jamais devenir le numéro
+        # de collecte. Un autre numéro remplace le premier et est relu à son tour.
+        rep = texte.strip().upper()
+        if etape == "collecte_ok" and rep in ("OUI", "O", "YES"):
+            num = data["collecte"]
+        elif etape == "collecte_ok" and rep in ("NON", "N", "NO"):
+            sess["etape"] = "collecte"
+            return "D'accord. Envoyez le bon numéro de collecte.\nFormat : *+237690123456*"
+        else:
+            num = normaliser_numero(texte)
+            if not num or len(num) < 12 or num.startswith("tg:"):   # un id Telegram n'est pas un numéro MoMo
+                if etape == "collecte_ok":
+                    num = None
+                else:
+                    return "Numero invalide. Format : *+237690123456*"
+            if num:
+                data["collecte"] = num
+            sess["etape"], sess["data"] = "collecte_ok", data
+            return (f"Numéro de collecte : *{data['collecte']}*\n"
+                    "C'est le numéro où les membres enverront l'argent.\n\n"
+                    "Répondez *OUI* pour confirmer, ou envoyez le bon numéro.")
 
         with _sessions_lock:
             if wa_norm not in _sessions_config:
@@ -563,9 +582,11 @@ def traiter_config_tontine(wa: str, texte: str) -> Optional[str]:
             f"Montant : *{montant:,} FCFA*\n"
             f"Collecte: *{num}*\n\n"
             f"{msg_statut}\n\n"
-            "Envoyez maintenant la liste de passage :\n"
-            "*01- Prenom JJ/MM/AA*\n"
-            "_Katechon OS - BADF Ltd_"
+            + ("Partagez le lien d'inscription publié dans le groupe : l'ordre de passage "
+               "se remplit au fil des inscriptions.\nPour le modifier : tapez *admin* puis *13*.\n"
+               if str(group_id).startswith("tg:") else
+               "Pour définir l'ordre de passage : tapez *admin* puis *13*.\n")
+            + "_Katechon OS - BADF Ltd_"
         )
 
     return None

@@ -20,7 +20,7 @@ from psycopg2 import pool as pg_pool
 from katechon.security import screenshot_integrity as si
 from katechon.security import webhook_security as ws
 from katechon.core.audit import log_audit
-from katechon.core.db import fetchone, get_conn, q, release_conn
+from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn
 from katechon.core.signalement import signaler_erreur
 from katechon.core.etat import (_download_executor, _msg_executor, _sessions_config, rate_limit_ok,
                                 rate_limit_motif)
@@ -52,6 +52,7 @@ from katechon.core.socle import (
     _replay_guard,
     est_admin,
     est_owner,
+    est_telegram,
     get_membre_by_wa,
     incrementer_tentatives_fraude,
     normaliser_numero,
@@ -480,6 +481,23 @@ def traiter_message(m: MessageEntrant, eid: str = None, reprise: bool = False):
     rep_admin = traiter_menu_admin(wa, texte)
     if rep_admin:
         wa_prive(wa, rep_admin)
+        return
+
+    # Telegram : un admin qui n'est pas membre et qui tape « menu » est orienté vers son
+    # menu admin. Un membre Telegram ne rejoint une tontine que par le lien d'inscription.
+    if (est_telegram(wa) and texte.strip().lower() == "menu" and est_admin(wa)
+            and not get_membre_by_wa(wa)):
+        conn = get_conn()
+        try:
+            noms = ", ".join(r["nom"] for r in fetchall(conn, """SELECT t.nom FROM tontines t
+                JOIN admins_groupe a ON a.tontine_id = t.id WHERE a.whatsapp=%s ORDER BY t.id""",
+                (normaliser_numero(wa),))) or "votre tontine"
+        finally:
+            release_conn(conn)
+        wa_prive(wa, f"👋 Vous êtes admin de *{noms}*.\n"
+                     "Tapez *admin* pour gérer la tontine.\n\n"
+                     "Pour cotiser vous aussi, inscrivez-vous avec le lien du groupe "
+                     "(tapez */lien* dans le groupe).")
         return
 
     rep_membre = traiter_menu_membre(wa, texte, est_image)
