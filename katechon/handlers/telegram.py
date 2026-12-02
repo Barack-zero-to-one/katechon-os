@@ -34,7 +34,7 @@ from katechon.core.socle import (_replay_guard, est_owner, est_telegram, inscrir
 from katechon.handlers.groupe import _est_nom_valide
 from katechon.handlers.webhook import traiter_message
 from katechon.messaging.canal import MessageEntrant
-from katechon.messaging.telegram import lire_code, telecharger
+from katechon.messaging.telegram import VALEUR_BOUTON, lire_code, repondre_bouton, telecharger
 from katechon.messaging.whatsapp import wa_prive
 from katechon.security import webhook_security as ws
 
@@ -247,9 +247,36 @@ def webhook_telegram():
         _msg_executor.submit(_bot_ajoute_groupe, payload["my_chat_member"])
         return jsonify({"status": "ok"}), 200
 
+    if "callback_query" in payload:
+        return _clic_bouton(payload)
+
     msg = payload.get("message")
     if not isinstance(msg, dict):
         return jsonify({"status": "ignored"}), 200
+    return _traiter_message_tg(payload, msg)
+
+
+def _clic_bouton(payload):
+    """Un appui sur un bouton inline : traité exactement comme le texte que le membre
+    aurait tapé (même expéditeur, même chat, même chemin). Seulement en privé, une
+    valeur connue, un seul clic par message (le clavier est retiré)."""
+    cq = payload.get("callback_query")
+    if not isinstance(cq, dict):
+        return jsonify({"status": "ignored"}), 200
+    msg = cq.get("message") if isinstance(cq.get("message"), dict) else {}
+    chat = msg.get("chat") or {}
+    _msg_executor.submit(repondre_bouton, cq.get("id"), chat.get("id"), msg.get("message_id"))
+    data, expediteur = cq.get("data"), cq.get("from") or {}
+    if (not msg or chat.get("type") != "private" or expediteur.get("is_bot")
+            or not isinstance(data, str) or not VALEUR_BOUTON.fullmatch(data)):
+        return jsonify({"status": "ignored"}), 200
+    if _replay_guard.est_rejeu(f"tg-bouton-{chat.get('id')}-{msg.get('message_id')}"):
+        return jsonify({"status": "ok"}), 200            # double appui sur le même message
+    return _traiter_message_tg(payload, {"message_id": msg.get("message_id"), "from": expediteur,
+                                         "chat": chat, "text": data})
+
+
+def _traiter_message_tg(payload, msg):
     expediteur = msg.get("from") or {}
     if expediteur.get("is_bot"):
         return jsonify({"status": "ignored"}), 200
