@@ -145,7 +145,8 @@ FR_MEMBRE = {
                      "   _à la fin du cycle si vous continuez_\n"
                      "   _à cotiser jusqu'au bout._\n"),
     "bord.ira": ("\n⏰ *Pénalités IRA* : -{ira:,} FCFA\n"
-                 "   _150 FCFA × jours de retard accumulés_\n"
+                 "   _{pct}% de la mise par retard (minimum {plancher} FCFA),_\n"
+                 "   _+{jour}%/jour, plafond {plafond}% de la mise,_\n"
                  "   _sur vos cotisations passées._\n"),
     "bord.cotis": ("\n📋 *Cotisations manquantes* : -{dette:,} FCFA\n"
                    "   _{nb} cotisation(s) non payée(s)_\n"
@@ -367,7 +368,8 @@ EN_MEMBRE = {
                      "   _at the end of the cycle if you keep_\n"
                      "   _contributing until the end._\n"),
     "bord.ira": ("\n⏰ *IRA penalties*: -{ira:,} FCFA\n"
-                 "   _150 FCFA × accumulated days late_\n"
+                 "   _{pct}% of the stake per late payment (minimum {plancher} FCFA),_\n"
+                 "   _+{jour}%/day, cap {plafond}% of the stake,_\n"
                  "   _on your past contributions._\n"),
     "bord.cotis": ("\n📋 *Missing contributions*: -{dette:,} FCFA\n"
                    "   _{nb} unpaid contribution(s)_\n"
