@@ -159,6 +159,8 @@ _FR = {
     ),
     "membre.erreur_paiement": "❌ Erreur paiement. Contactez un admin.",
     "membre.signalement": "🎧 *SERVICE CLIENT*\nDécrivez votre problème en détail :",
+    "membre.signalement_erreur": ("❌ Votre message n'a pas pu être enregistré. "
+                                  "Réessayez dans un instant en le renvoyant ici."),
     "membre.signalement_ok": ("✅ Votre message a été transmis au *service client Katechon OS*. "
                               "Réponse sous 24h.\n_Tapez *menu*_"),
     "membre.tg_momo_intro": (
@@ -374,6 +376,8 @@ _EN = {
     ),
     "membre.erreur_paiement": "❌ Payment error. Contact an admin.",
     "membre.signalement": "🎧 *CUSTOMER SERVICE*\nDescribe your problem in detail:",
+    "membre.signalement_erreur": ("❌ Your message could not be recorded. "
+                                  "Try again in a moment by sending it here."),
     "membre.signalement_ok": ("✅ Your message has been sent to *Katechon OS customer service*. "
                               "Answer within 24h.\n_Type *menu*_"),
     "membre.tg_momo_intro": (

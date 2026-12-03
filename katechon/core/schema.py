@@ -512,7 +512,7 @@ def init_db():
         """CREATE TABLE IF NOT EXISTS reclamations (
             id          SERIAL      PRIMARY KEY,
             cree_le     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            membre_id   INTEGER     REFERENCES membres(id),
+            membre_id   INTEGER     REFERENCES membres(id) ON DELETE SET NULL,
             identifiant TEXT,
             nom         TEXT,
             tontines    TEXT,
