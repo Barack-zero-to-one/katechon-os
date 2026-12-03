@@ -312,6 +312,7 @@ MENU_ADMIN_TXT = (
     "9 · 🤝 Cas difficiles\n"
     "10 · 🔒 Saisir caution\n"
     "11 · ➕ Ajouter membre\n"
+    "12 · 💵 Ma cotisation\n"
     "13 · 🔢 Ordre initial\n"
     "14 · ⏰ Heures\n"
     "15 · ✅ À valider\n"

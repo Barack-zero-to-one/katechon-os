@@ -29,6 +29,7 @@ from katechon.finance.paiement import (
     confirmer_bouffage_vire,
     confirmer_cotisation,
     demarrer_nouveau_cycle,
+    enregistrer_cotisation_manuelle,
     enregistrer_paiement_badf,
     rejeter_cotisation,
     saisir_caution_et_compenser_groupe,
@@ -227,6 +228,42 @@ def _relecture_saisie(etape: str, texte: str):
     if etape in _ETAPES_SAISIE_VALEUR:
         return f"Vous avez saisi : *{texte}*\n\nC'est bien ça ?\n{_CONSIGNE_OUI_NON}"
     return None
+
+
+def _echeance_cotisation(tontine: dict, dt) -> datetime:
+    """Échéance de la période due à laquelle appartient dt : la règle de confirmer_cotisation
+    (ira_engine.echeance_periode, heure de Douala), pour qu'une période soit la même partout."""
+    from datetime import time as _time, timedelta as _td, timezone as _tz
+    from katechon.finance import ira_engine
+    from katechon.core.socle import HEURE_LIMITE_DEF, _est_jour_collecte
+
+    def _heure(valeur, defaut):
+        try:
+            h, m = map(int, str(valeur).split(":"))
+            return _time(h, m)
+        except Exception:
+            return defaut
+
+    wat = _tz(_td(hours=1))
+    instant = dt.astimezone(wat) if dt.tzinfo else dt.replace(tzinfo=wat)
+    return ira_engine.echeance_periode(instant, lambda j: _est_jour_collecte(tontine, j),
+                                       _heure(tontine.get("heure_ouverture"), _time(5, 0)),
+                                       _heure(tontine.get("heure_limite"), HEURE_LIMITE_DEF))
+
+
+def _cotisation_de_la_periode(conn, tid: int, membre_id: int) -> bool:
+    """Une cotisation (en attente ou confirmée) couvre déjà la période due en cours :
+    une par jour pour une journalière, une par semaine ou par mois sinon."""
+    from datetime import timedelta as _td, timezone as _tz
+    tontine = fetchone(conn, "SELECT * FROM tontines WHERE id=%s", (tid,))
+    if not tontine:
+        return False
+    lignes = fetchall(conn, """SELECT date_soumission FROM cotisations_manuelles
+                               WHERE membre_id=%s AND tontine_id=%s AND statut IN ('En_attente', 'Confirme')
+                                 AND date_soumission > NOW() - INTERVAL '62 days'""", (membre_id, tid))
+    maintenant = _echeance_cotisation(tontine, datetime.now(_tz(_td(hours=1))))
+    return any(l["date_soumission"] and _echeance_cotisation(tontine, l["date_soumission"]) == maintenant
+               for l in lignes)
 
 
 def traiter_menu_admin(wa: str, texte: str) -> str:
@@ -1675,6 +1712,87 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             f"  🏆 Bouffage  : *{t_new['heure_bouffage']}*\n\n"
             f"Le groupe a été notifié."
         )
+
+    # ── Option 12 : Ma cotisation — l'admin collecteur déclare la sienne ──────
+    # Le numéro de collecte est le sien : il ne peut pas s'envoyer d'argent, donc
+    # pas de capture. Relue puis appliquée sur OUI, par les deux mêmes fonctions
+    # qu'une capture (mêmes lignes, même retard, même IRA), et annoncée au groupe.
+    elif texte == "12" and sess["etape"] == "menu":
+        conn = get_conn()
+        try:
+            collecteur = fetchone(conn, """SELECT 1 FROM admins_groupe WHERE tontine_id=%s AND whatsapp=%s
+                                           AND numero_collecte IS NOT NULL""", (tid, wa))
+            # Mêmes refus que le flux capture : compte suspendu ou banni, tontine non active.
+            adh = fetchone(conn, """SELECT m.id, m.nom_complet, COALESCE(a.nombre_places, 1) AS places,
+                                           t.montant_place
+                                    FROM membres m
+                                    JOIN adhesions a ON a.membre_id = m.id AND a.tontine_id = %s
+                                    JOIN tontines t ON t.id = a.tontine_id
+                                    WHERE m.whatsapp=%s AND a.statut='Actif' AND t.statut='Active'
+                                      AND COALESCE(m.statut_global, 'Actif') NOT IN ('Suspendu_global', 'Banni')""",
+                           (tid, wa))
+            deja = adh and _cotisation_de_la_periode(conn, tid, adh["id"])
+        finally:
+            release_conn(conn)
+        if not collecteur:
+            return (f"❌ Vous n'êtes pas le collecteur de *{tnom}*.\n"
+                    "Envoyez votre cotisation au numéro de collecte avec une capture, comme les autres membres.")
+        if not adh:
+            return f"❌ Vous n'êtes pas membre actif de *{tnom}*."
+        if deja:
+            return f"✅ Votre cotisation de cette période est déjà enregistrée pour *{tnom}*."
+        montant = int(adh["montant_place"]) * int(adh["places"])
+        sess["etape"] = "ma_cotisation"
+        sess["ma_cotisation"] = {"membre_id": adh["id"], "nom": adh["nom_complet"], "montant": montant}
+        sess["ma_cotisation_question"] = (
+            f"💵 *Ma cotisation — {tnom}*\n\n"
+            f"Confirmez-vous avoir mis *{montant:,} FCFA* dans la caisse ?\n"
+            f"_(le numéro de collecte est le vôtre : pas de capture à envoyer)_\n\n"
+            f"Répondez *OUI* pour l'enregistrer, ou *NON* pour annuler.")
+        return sess["ma_cotisation_question"]
+
+    elif sess.get("etape") == "ma_cotisation":
+        rep = texte.strip().upper()
+        if rep not in _REPONSES_OUI + _REPONSES_NON + ("0",):
+            return sess.get("ma_cotisation_question") or MENU_ADMIN_TXT
+        d = sess.pop("ma_cotisation", None)
+        sess.pop("ma_cotisation_question", None)
+        sess["etape"] = "menu"
+        if rep not in _REPONSES_OUI or not d:
+            return "↩️ Déclaration annulée, rien n'a été enregistré.\n\n" + MENU_ADMIN_TXT
+        conn = get_conn()
+        try:
+            # Revérifié au moment d'écrire : une capture a pu arriver entre-temps.
+            if _cotisation_de_la_periode(conn, tid, d["membre_id"]):
+                return f"✅ Votre cotisation de cette période est déjà enregistrée pour *{tnom}*."
+            try:
+                cid = enregistrer_cotisation_manuelle(conn, d["membre_id"], tid, d["montant"],
+                                                      screenshot_hash=None, admin_wa=wa)
+            except Exception as e:
+                log.error(f"❌ Ma cotisation admin {wa} tontine {tid} : {e}")
+                return "❌ Erreur technique : rien n'a été enregistré. Réessayez avec *12*."
+            # La ligne est écrite (commit) : ce qui suit ne doit jamais dire « rien n'a été enregistré ».
+            try:
+                confirmer_cotisation(conn, cid, wa)
+            except Exception as e:
+                log.error(f"❌ Ma cotisation admin {wa} #{cid} : validation : {e}")
+            conn.rollback()
+            ligne = fetchone(conn, "SELECT statut FROM cotisations_manuelles WHERE id=%s", (cid,))
+            groupe = fetchone(conn, "SELECT whatsapp_groupe FROM tontines WHERE id=%s", (tid,))
+        finally:
+            release_conn(conn)
+        if not ligne or ligne["statut"] != "Confirme":
+            return (f"⚠️ Votre cotisation de *{d['montant']:,} FCFA* est enregistrée mais pas encore validée.\n"
+                    f"Validez-la avec l'option *15* (✅ À valider).")
+        log_audit("COTISATION_ADMIN_DECLAREE",
+                  f"Admin:{wa} | Tontine:{tid} | {d['montant']:,} FCFA | sans capture (collecteur)", wa)
+        if groupe and groupe.get("whatsapp_groupe"):
+            wa_groupe(groupe["whatsapp_groupe"], carte_groupe(
+                "💵", "Cotisation de l'admin", tnom,
+                f"*{d['nom']}* (admin) a déclaré sa cotisation de *{d['montant']:,} FCFA* sans capture : "
+                f"le numéro de collecte est le sien."))
+        return (f"✅ Votre cotisation de *{d['montant']:,} FCFA* est enregistrée pour *{tnom}*.\n"
+                f"Le groupe en est informé.\n\n" + MENU_ADMIN_TXT)
 
     # ── Option 15 : Confirmer / Rejeter cotisations (PATCH 5 v9.18 — OUI/NON) ─
     elif texte == "15" and sess["etape"] == "menu":
