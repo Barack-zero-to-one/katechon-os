@@ -160,8 +160,14 @@ def creer_base_postgresql() -> bool:
         return False
 
 
+# Marge de retard : par défaut APScheduler saute en silence une tâche lancée plus d'une
+# seconde après son heure. 5 minutes gardent les tâches horaires (:03, :09) dans leur heure ;
+# coalesce fond les exécutions manquées en une ; jamais deux instances d'une même tâche.
+JOB_DEFAULTS = {"misfire_grace_time": 300, "coalesce": True, "max_instances": 1}
+
+
 def demarrer_scheduler():
-    scheduler = BackgroundScheduler(timezone="Africa/Douala")
+    scheduler = BackgroundScheduler(timezone="Africa/Douala", job_defaults=JOB_DEFAULTS)
 
     # ── Rappels groupe (minute=3 — fréquence naturelle) ───────────────────
     scheduler.add_job(rappel_ouverture,      "cron", minute=3,  id="rappel_ouverture")
