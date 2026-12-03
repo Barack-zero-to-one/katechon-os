@@ -265,7 +265,7 @@ def init_db():
         tontine_id  INTEGER NOT NULL REFERENCES tontines(id),
         montant     INTEGER NOT NULL,
         statut      TEXT    NOT NULL DEFAULT 'Due'
-            CHECK(statut IN ('Due','Prelevee')),
+            CHECK(statut IN ('Due','Prelevee','Exoneree')),
         motif       TEXT,
         date_echeance DATE,
         created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -422,6 +422,10 @@ def init_db():
         # créé avant ce lien (ancienne règle conservée à la confirmation).
         "ALTER TABLE bouffages_manuels ADD COLUMN IF NOT EXISTS montant_ira INTEGER",
         "ALTER TABLE dettes_ira ADD COLUMN IF NOT EXISTS bouffage_id INTEGER REFERENCES bouffages_manuels(id)",
+        # Une dette IRA exonérée par l'admin n'est ni due ni encaissée : 'Exoneree'
+        # (jamais 'Prelevee', que la cagnotte des membres ponctuels compte comme collecté).
+        "ALTER TABLE dettes_ira DROP CONSTRAINT IF EXISTS dettes_ira_statut_check",
+        "ALTER TABLE dettes_ira ADD CONSTRAINT dettes_ira_statut_check CHECK(statut IN ('Due','Prelevee','Exoneree'))",
         # ── FORTERESSE concurrence : UNIQUE(tontine,cycle,ordre) DEFERRABLE ──
         # Une permutation d'ordre (reclassement, MODIF_ORDRE, dup cycle) crée des
         # doublons TRANSITOIRES ; la vérif differée au COMMIT les tolère tant que
