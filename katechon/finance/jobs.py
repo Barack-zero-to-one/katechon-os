@@ -815,9 +815,27 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
 
     # Annonce dans le groupe (sans montant — discrétion)
     if t.get("whatsapp_groupe") and not rattrapage:   # un rattrapage n'est pas le bouffage du jour
+        # Qui bouffe aujourd'hui et demain : des noms, jamais un montant.
+        # Un tour retenu ou bloqué n'est jamais annoncé : ce serait révéler la décision.
+        try:
+            demain = fetchall(conn, """SELECT COALESCE(m.nom_complet, lp.nickname) AS nom
+                                       FROM liste_passage lp LEFT JOIN membres m ON m.id = lp.membre_id
+                                       WHERE lp.tontine_id=%s AND lp.statut='En_attente'
+                                         AND lp.cycle = (SELECT cycle_actuel FROM tontines WHERE id=%s)
+                                         AND lp.date_bouffage = %s
+                                         AND COALESCE(lp.bloque_suspect, 0) = 0
+                                         AND lp.bloque_admin_le IS NULL AND lp.retenu_le IS NULL
+                                       ORDER BY lp.ordre""",
+                              (t["id"], t["id"], datetime.now().date() + timedelta(days=1)))
+        except Exception as e:
+            conn.rollback()   # une transaction avortée ferait échouer le passage suivant
+            log.warning(f"⚠️ Annonce « demain » non bloquante, tontine {t['id']} : {e}")
+            demain = []
         wa_groupe(t["whatsapp_groupe"], carte_groupe(
             "🏆", "Bouffage du jour", t["nom"],
-            "Le bénéficiaire du jour a été prévenu en privé.\n"
+            f"🎉 C'est le tour de *{passage['nom_complet']}* aujourd'hui.\n"
+            "Le bénéficiaire est prévenu en privé.",
+            ("📅 Demain : " + ", ".join(f"*{d['nom']}*" for d in demain)) if demain else "",
             "Les cotisations continuent normalement.",
             quand=date_longue(datetime.now().date())))
 

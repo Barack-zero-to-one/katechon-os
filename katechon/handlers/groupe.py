@@ -392,6 +392,7 @@ def demande_liste_passage(nom: str, telegram: bool) -> str:
             "Envoyez-moi maintenant l'ordre de bouffage, une ligne par passage :\n"
             "*01- Prénom JJ/MM/AA*\n\n"
         "Exemple :\n01- Awa 05/12/26\n02- Paul 06/12/26\n"
+            "\nVous pourrez aussi l'envoyer plus tard : *admin*, puis option *16*.\n"
             + ("\nChaque membre sera relié à sa place quand il s'inscrira avec le lien du groupe.\n"
                if telegram else ""))
 
