@@ -1071,6 +1071,37 @@ def verifier_suspensions_retard():
 
 
 @healed(financier=True)
+def relancer_listes_de_bouffage():
+    """La liste de bouffage demandée à l'admin n'est pas venue après 2 h : un deuxième
+    message, une seule fois (UPDATE conditionnel : jamais deux relances, même si deux
+    processus tournent), et le owner est prévenu."""
+    from katechon.handlers.groupe import demande_liste_passage
+    conn = None
+    try:
+        conn = get_conn()
+        attente = fetchall(conn, """SELECT id, nom, whatsapp_groupe FROM tontines
+                                    WHERE statut='Active' AND liste_demandee_le IS NOT NULL
+                                      AND liste_relancee_le IS NULL
+                                      AND liste_demandee_le < NOW() - INTERVAL '2 hours'""")
+        for t in attente:
+            if not q(conn, """UPDATE tontines SET liste_relancee_le=NOW()
+                              WHERE id=%s AND liste_relancee_le IS NULL""", (t["id"],)).rowcount:
+                conn.rollback()
+                continue
+            conn.commit()
+            texte = ("⏰ *RAPPEL* — je n'ai pas encore reçu l'ordre de bouffage.\n\n"
+                     + demande_liste_passage(t["nom"], str(t["whatsapp_groupe"] or "").startswith("tg:")))
+            for a in fetchall(conn, "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s", (t["id"],)):
+                wa_prive(a["whatsapp"], texte)
+            wa_owner(f"ℹ️ Liste de bouffage toujours absente — *{t['nom']}* : relance envoyée à l'admin.")
+            log_audit("LISTE_BOUFFAGE_RELANCE", f"Tontine {t['id']} {t['nom']}")
+    except Exception as e:
+        log.error(f"❌ relancer_listes_de_bouffage : {e}")
+    finally:
+        if conn:
+            release_conn(conn)
+
+
 def detecter_fugitifs():
     """
     Détection quotidienne des membres qui ont bouffé et n'ont plus cotisé.

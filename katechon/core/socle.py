@@ -297,8 +297,28 @@ def inscrire_dans_tontine(membre_id: int, tontine_id: int,
             DO UPDATE SET nombre_places=EXCLUDED.nombre_places, statut='Actif'
         """, (membre_id, tontine_id, nb_places))
 
-        # Ajouter à la liste de passage, après le dernier ordre du cycle courant
         cycle     = tontine["cycle_actuel"]
+        # Une liste donnée par l'admin réserve des places à un prénom (nickname, sans
+        # membre) : le membre qui s'inscrit sous ce prénom prend ces places, au lieu
+        # d'une nouvelle place en fin de liste.
+        prenom = ((membre["nom_complet"] or "").split() or [""])[0].upper()
+        nommees = fetchall(conn, """SELECT id FROM liste_passage
+                                    WHERE tontine_id=%s AND cycle=%s AND membre_id IS NULL
+                                      AND statut='En_attente' AND UPPER(TRIM(nickname))=%s
+                                    ORDER BY ordre""", (tontine_id, cycle, prenom)) if prenom else []
+        if nommees:
+            q(conn, "UPDATE liste_passage SET membre_id=%s WHERE id = ANY(%s)",
+              (membre_id, [p["id"] for p in nommees]))
+            q(conn, "UPDATE adhesions SET nombre_places=%s WHERE membre_id=%s AND tontine_id=%s",
+              (len(nommees), membre_id, tontine_id))
+            conn.commit()
+            log_audit("INSCRIPTION_TONTINE",
+                      f"Membre {membre_id} → {tontine['nom']} : relié à « {prenom} » ({len(nommees)}p)")
+            return
+        liste_nommee = fetchone(conn, """SELECT 1 AS x FROM liste_passage WHERE tontine_id=%s AND cycle=%s
+                                         AND membre_id IS NULL AND nickname IS NOT NULL LIMIT 1""",
+                                (tontine_id, cycle))
+        # Ajouter à la liste de passage, après le dernier ordre du cycle courant
         ordre_max = fetchone(conn,
             "SELECT COALESCE(MAX(ordre),0) m FROM liste_passage WHERE tontine_id=%s AND cycle=%s",
             (tontine_id, cycle))["m"]
@@ -321,6 +341,12 @@ def inscrire_dans_tontine(membre_id: int, tontine_id: int,
     log.info(f"✅ Membre {membre_id} → tontine {tontine_id} ({nb_places} place(s))")
     log_audit("INSCRIPTION_TONTINE",
               f"Membre {membre_id} → {tontine['nom']} ({nb_places}p)")
+    if liste_nommee:
+        from katechon.messaging.whatsapp import wa_admins_tontine
+        wa_admins_tontine(tontine_id,
+            f"⚠️ *{membre['nom_complet']}* s'est inscrit dans *{tontine['nom']}*, mais ce prénom "
+            f"n'est pas dans votre liste de bouffage : il a été placé en fin de liste.\n"
+            f"Pour corriger : tapez *admin* puis *13*.")
 
 
 def normaliser_numero(numero: str) -> str:

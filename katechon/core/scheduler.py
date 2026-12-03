@@ -44,6 +44,7 @@ from katechon.core.socle import (
     PORT,
 )
 from katechon.finance.jobs import (
+    relancer_listes_de_bouffage,
     backup_postgresql,
     detecter_fugitifs,
     notifier_prochain_bouffage,
@@ -183,6 +184,7 @@ def demarrer_scheduler():
     # Reçus acquittés pas encore enregistrés (crash, base indisponible, plafond global)
     scheduler.add_job(reprendre_recus_journalises, "interval", seconds=30, id="inbox_reprise")
     scheduler.add_job(_purger_sessions_expirees, "interval", minutes=5,   id="purge_sessions")
+    scheduler.add_job(relancer_listes_de_bouffage, "interval", minutes=30, id="relance_liste_bouffage")
     scheduler.add_job(_sauvegarder_sessions,     "interval", seconds=60,  id="sessions_backup")
 
     # ── Auto-healing — supervision silencieuse ────────────────────────────
