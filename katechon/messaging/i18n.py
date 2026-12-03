@@ -10,6 +10,7 @@ converti pour Telegram par le canal. Aucune dépendance.
 """
 from types import MappingProxyType
 
+from katechon.messaging.style import SEP as _S
 from katechon.messaging.textes_membre import EN_MEMBRE, FR_MEMBRE
 
 __all__ = ["LANGUES", "FR", "EN", "t", "libelle"]
@@ -84,22 +85,29 @@ _FR = {
         "Tapez *menu* pour voir vos options.\n\n"
         "_Katechon OS — BADF Ltd_"
     ),
+    # Le menu membre : la carte (membre.carte_*) puis ces options. Sur Telegram les
+    # lignes « N · … » deviennent des boutons, deux par ligne.
     "membre.menu": (
-        "🏦 *KATECHON OS — MON ESPACE*\n"
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        "1️⃣  Mon solde & statut\n"
-        "2️⃣  Mes tontines\n"
-        "3️⃣  Mon rang / prochain passage\n"
-        "4️⃣  Ma caution\n"
-        "5️⃣  Historique paiements\n"
-        "6️⃣  Payer une cotisation\n"
-        "7️⃣  Paiement avancé (plusieurs périodes)\n"
-        "8️⃣  Service client\n"
-        "9️⃣  Changer mon numéro Mobile Money\n"
-        "0️⃣  Aide\n"
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        "_Tapez le numéro de votre choix_"
+        "1 · 💰 Solde & statut\n"
+        "2 · 🏦 Mes tontines\n"
+        "3 · 📅 Mon rang\n"
+        "4 · 🔒 Ma caution\n"
+        "5 · 🧾 Historique\n"
+        "6 · 💳 Payer\n"
+        "7 · ⏩ Payer d'avance\n"
+        "8 · 🎧 Service client\n"
+        "9 · 📱 Mon numéro\n"
+        "0 · ❓ Aide\n"
+        f"{_S}\n"
+        "_Répondez par un chiffre_"
     ),
+    "membre.carte_titre": "🏦 *KATECHON OS*\n👋 Bonjour *{nom}*",
+    "membre.carte_bouffage": "📅 Prochain bouffage : *{date}* · {tontine}",
+    "membre.carte_rang": "📅 Prochain bouffage : rang *{rang}* · {tontine}",
+    "membre.carte_aucun": "📅 Aucun bouffage prévu",
+    "membre.carte_cagnotte": "💰 Cagnotte brute : *{montant:,} FCFA*",
+    "membre.carte_a_jour": "✅ À jour",
+    "membre.carte_a_regler": "⚠️ À régler : *{montant:,} FCFA*",
     "membre.profil": (
         f"📊 *MON PROFIL KATECHON OS*\n"
         f"{_SEP}\n"
@@ -302,21 +310,26 @@ _EN = {
         "_Katechon OS — BADF Ltd_"
     ),
     "membre.menu": (
-        "🏦 *KATECHON OS — MY SPACE*\n"
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        "1️⃣  My balance & status\n"
-        "2️⃣  My tontines\n"
-        "3️⃣  My rank / next payout\n"
-        "4️⃣  My deposit\n"
-        "5️⃣  Payment history\n"
-        "6️⃣  Pay a contribution\n"
-        "7️⃣  Pay in advance (several periods)\n"
-        "8️⃣  Customer service\n"
-        "9️⃣  Change my Mobile Money number\n"
-        "0️⃣  Help\n"
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        "_Type the number of your choice_"
+        "1 · 💰 Balance & status\n"
+        "2 · 🏦 My tontines\n"
+        "3 · 📅 My turn\n"
+        "4 · 🔒 My deposit\n"
+        "5 · 🧾 History\n"
+        "6 · 💳 Pay\n"
+        "7 · ⏩ Pay in advance\n"
+        "8 · 🎧 Customer care\n"
+        "9 · 📱 My number\n"
+        "0 · ❓ Help\n"
+        f"{_S}\n"
+        "_Reply with a number_"
     ),
+    "membre.carte_titre": "🏦 *KATECHON OS*\n👋 Hello *{nom}*",
+    "membre.carte_bouffage": "📅 Next payout: *{date}* · {tontine}",
+    "membre.carte_rang": "📅 Next payout: turn *{rang}* · {tontine}",
+    "membre.carte_aucun": "📅 No payout scheduled",
+    "membre.carte_cagnotte": "💰 Gross pot: *{montant:,} FCFA*",
+    "membre.carte_a_jour": "✅ Up to date",
+    "membre.carte_a_regler": "⚠️ To settle: *{montant:,} FCFA*",
     "membre.profil": (
         f"📊 *MY KATECHON OS PROFILE*\n"
         f"{_SEP}\n"

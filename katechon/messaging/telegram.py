@@ -69,8 +69,12 @@ def _vers_html(texte: str) -> str:
 # ou qui demande *OUI* / *YES* porte des boutons. La valeur d'un bouton est
 # exactement ce que le membre taperait : un clic est traité comme ce texte.
 _LIGNE_MENU = re.compile(r"^\s*((?:[0-9]\ufe0f?\u20e3)+|\U0001f51f)\s*(.*)$")
+# Format des menus redessinés : « 3 · 📅 Mon rang ». Le bouton garde l'icône et le
+# libellé, sans le numéro ; deux boutons par ligne quand tous les libellés sont courts.
+_LIGNE_POINT = re.compile(r"^\s*([0-9]{1,2}) · (.+)$")      # [0-9] : jamais un chiffre non ASCII
 VALEUR_BOUTON = re.compile(r"[0-9]{1,2}|OUI|NON|YES|NO")    # callback_data : 1 à 64 octets
 _LIBELLE_MAX = 60
+_LIBELLE_PAIRE = 18          # au-delà, un bouton par ligne (Telegram couperait le texte)
 
 
 _NOM_DU_BOT = None
@@ -101,15 +105,23 @@ def lien_inscription(tontine_id: int):
 
 def boutons(texte: str):
     """Le clavier inline (reply_markup) pour ce texte, ou None."""
-    rangs = []
+    rangs, points = [], []
     for ligne in (texte or "").split("\n"):
+        p = _LIGNE_POINT.match(ligne)
+        if p:
+            libelle = re.sub(r"[*_]", "", p.group(2)).strip()
+            points.append({"text": (libelle or p.group(1))[:_LIBELLE_MAX], "callback_data": p.group(1)})
+            continue
         m = _LIGNE_MENU.match(ligne)
         if not m:
             continue
         num = "10" if m.group(1) == "\U0001f51f" else re.sub(r"[^0-9]", "", m.group(1))
         libelle = re.sub(r"[*_]", "", m.group(2)).strip()
         rangs.append([{"text": f"{num} · {libelle}"[:_LIBELLE_MAX] if libelle else num, "callback_data": num}])
-    if len(rangs) < 2:          # une seule ligne numérotée n'est pas un choix
+    if len(points) >= 2:
+        par_ligne = 2 if all(len(b["text"]) <= _LIBELLE_PAIRE for b in points) else 1
+        rangs = [points[i:i + par_ligne] for i in range(0, len(points), par_ligne)]
+    elif len(rangs) < 2:        # une seule ligne numérotée n'est pas un choix
         rangs = []
     if "*OUI*" in (texte or ""):
         rang = [{"text": "OUI", "callback_data": "OUI"}]
@@ -123,7 +135,8 @@ def boutons(texte: str):
 
 _SEPARATEUR = re.compile(r"^\s*[━─]+\s*$")
 # Consignes « tapez le numéro » : sans objet quand les choix sont des boutons.
-_CONSIGNE_NUMERO = re.compile(r"tapez le num[ée]ro|type the number|r[ée]pondez 1 ou 2|reply 1 or 2", re.I)
+_CONSIGNE_NUMERO = re.compile(r"tapez le num[ée]ro|type the number|r[ée]pondez 1 ou 2|reply 1 or 2|"
+                              r"r[ée]pondez par un chiffre|reply with a number", re.I)
 
 
 def sans_lignes_de_menu(texte: str) -> str:
@@ -132,7 +145,8 @@ def sans_lignes_de_menu(texte: str) -> str:
     doublon. Deux séparateurs qui se suivent n'en font plus qu'un."""
     lignes, sortie = (texte or "").split("\n"), []
     for ligne in lignes:
-        if _LIGNE_MENU.match(ligne) or ligne.strip().startswith("└") or _CONSIGNE_NUMERO.search(ligne):
+        if (_LIGNE_MENU.match(ligne) or _LIGNE_POINT.match(ligne) or ligne.strip().startswith("└")
+                or _CONSIGNE_NUMERO.search(ligne)):
             continue
         if not ligne.strip() and sortie and not sortie[-1].strip():
             continue                                    # pas deux lignes vides de suite
@@ -222,8 +236,10 @@ class TelegramCanal(canal.Canal):
             log.warning(f"⚠️ Telegram : adresse invalide {adresse!r}, message abandonné")
             return True
         clavier = boutons(texte) if chat_id > 0 else None      # jamais de boutons en groupe
-        if clavier and any(b["callback_data"].isdigit() for rang in clavier["inline_keyboard"] for b in rang):
-            texte = sans_lignes_de_menu(texte)                  # les boutons remplacent la liste
+        if clavier and sum(b["callback_data"].isdigit() for rang in clavier["inline_keyboard"] for b in rang) >= 2:
+            # Les boutons remplacent la liste ; un message qui n'était qu'une liste garde
+            # son texte (Telegram refuse un message vide).
+            texte = sans_lignes_de_menu(texte) or texte
         morceaux = _decouper(texte)
         for i, morceau in enumerate(morceaux):
             dernier = i == len(morceaux) - 1

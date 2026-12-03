@@ -751,7 +751,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                     f"Vérifiez sur votre téléphone que vous avez bien reçu le paiement, "
                     f"puis traitez via le menu admin :\n\n"
                     f"  1. Tapez *admin {adhesion['nom']}*\n"
-                    f"  2. Tapez *15* (Cotisations en attente)\n"
+                    f"  2. Tapez *15* (✅ À valider)\n"
                     f"  3. Répondez *OUI* si reçu, *NON [raison]* sinon\n\n"
                     f"_Katechon OS — BADF Ltd_"
                 )

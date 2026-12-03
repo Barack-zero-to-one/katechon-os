@@ -22,8 +22,9 @@ from katechon.core.reclamations import enregistrer_reclamation, nettoyer as nett
 from katechon.core.etat import _sessions_kyc, _sessions_lock, _sessions_membre, session_valide
 from katechon.core.langue import definir_langue, langue_de, langue_ou_fr, lire_choix_langue
 from katechon.messaging.i18n import libelle, t
+from katechon.messaging.style import SEP
 from katechon.messaging.messages import msg_dissuasion
-from katechon.finance.paiement import traiter_reponse_numero_bouffage
+from katechon.finance.paiement import cotisations_manquantes_du_cycle, traiter_reponse_numero_bouffage
 from katechon.core.socle import (
     FRAIS_CHGNUM,
     FRAIS_FMP,
@@ -50,6 +51,61 @@ def _demarrer_collecte_nom(wa: str):
     with _sessions_lock:
         _sessions_kyc[wa] = {"etape": "langue" if lang is None else 0, "data": {}, "ts": time_module.time()}
     wa_prive(wa, t("langue.choix") if lang is None else t("kyc.demande_nom", lang))
+
+
+def _donnees_carte(membre_id: int) -> dict:
+    """La carte du menu : le prochain tour en attente (tontine active, cycle courant),
+    la cagnotte de ce tour calculée par argent_en_jeu (la formule du bouffage, jamais
+    recalculée ici) et les dettes IRA dues."""
+    from katechon.finance.trust_graph import argent_en_jeu   # import local : trust_graph importe socle
+    conn = get_conn()
+    try:
+        # Un tour à venir d'une adhésion active : un tour resté en attente avec une date
+        # passée (retenu, en échec) ou d'un membre suspendu n'est pas « le prochain ».
+        tour = fetchone(conn, """SELECT lp.id, lp.ordre, lp.date_bouffage, lp.tontine_id, t.nom
+                                 FROM liste_passage lp
+                                 JOIN tontines t ON t.id = lp.tontine_id
+                                 JOIN adhesions a ON a.membre_id = lp.membre_id AND a.tontine_id = lp.tontine_id
+                                 WHERE lp.membre_id=%s AND lp.statut='En_attente' AND a.statut='Actif'
+                                   AND lp.cycle = t.cycle_actuel AND t.statut='Active'
+                                   AND (lp.date_bouffage IS NULL OR lp.date_bouffage >= CURRENT_DATE)
+                                 ORDER BY lp.date_bouffage NULLS LAST, lp.ordre LIMIT 1""", (membre_id,))
+        cagnotte = argent_en_jeu(conn, tour["tontine_id"], tour["id"]).get("cagnotte") if tour else None
+        # « À régler » = ce que le bouffage déduira : IRA dues + cotisations manquantes du
+        # cycle, calculées par la même fonction que le bouffage, pour chaque adhésion active.
+        dette = int(fetchone(conn, """SELECT COALESCE(SUM(montant), 0) AS s FROM dettes_ira
+                                      WHERE membre_id=%s AND statut='Due'""", (membre_id,))["s"] or 0)
+        for a in fetchall(conn, """SELECT a.tontine_id, COALESCE(a.nombre_places, 1) AS places
+                                   FROM adhesions a JOIN tontines t ON t.id = a.tontine_id
+                                   WHERE a.membre_id=%s AND a.statut='Actif' AND t.statut='Active'""",
+                          (membre_id,)):
+            dette += int(cotisations_manquantes_du_cycle(conn, a["tontine_id"], membre_id, a["places"])[1] or 0)
+    finally:
+        release_conn(conn)
+    return {"tour": tour, "cagnotte": cagnotte, "dette": dette}
+
+
+def _menu_membre(membre: dict, lang: str) -> str:
+    """Le menu membre : une carte (bonjour, prochain bouffage, cagnotte, à jour ou à
+    régler) puis les options. Une carte impossible à calculer n'empêche jamais le menu."""
+    titre = t("membre.carte_titre", lang, nom=membre.get("nom_complet") or "")
+    try:
+        d = _donnees_carte(membre["id"])
+        tour, lignes = d["tour"], []
+        if not tour:
+            lignes.append(t("membre.carte_aucun", lang))
+        elif tour["date_bouffage"]:
+            lignes.append(t("membre.carte_bouffage", lang, date=f"{tour['date_bouffage']:%d/%m}", tontine=tour["nom"]))
+        else:
+            lignes.append(t("membre.carte_rang", lang, rang=tour["ordre"], tontine=tour["nom"]))
+        if tour and d["cagnotte"]:
+            lignes.append(t("membre.carte_cagnotte", lang, montant=d["cagnotte"]))
+        lignes.append(t("membre.carte_a_regler", lang, montant=d["dette"]) if d["dette"] > 0
+                      else t("membre.carte_a_jour", lang))
+    except Exception as e:
+        log.error(f"❌ Carte du menu membre #{membre.get('id')} : {e}")
+        return f"{titre}\n{SEP}\n{t('membre.menu', lang)}"
+    return f"{titre}\n{SEP}\n" + "\n".join(lignes) + f"\n{SEP}\n{t('membre.menu', lang)}"
 
 
 def traiter_kyc(wa: str, texte: str, est_media: bool = False) -> bool:
@@ -185,7 +241,7 @@ def traiter_menu_membre(wa: str, texte: str, est_media: bool = False) -> str:
             return ""
         if membre["statut_global"] == "Banni":
             return msg_dissuasion(wa)
-        return t("membre.menu", lang)
+        return _menu_membre(membre, lang)
 
     # ── Réponse à une demande de numéro Mobile Money (bouffage manuel) ────
     # Doit s'exécuter AVANT le gate session_valide() ci-dessous : sans

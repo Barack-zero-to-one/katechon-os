@@ -17,6 +17,7 @@ from katechon.core.etat import _sessions_owner
 from katechon.finance.paiement import rapport_dettes_badf_admin
 from katechon.core.socle import _est_jour_cotisation, est_owner
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_owner, wa_prive
+from katechon.messaging.style import SEP
 from katechon.finance.trust_graph import VERSION_MODELE, bilan_trust_graph, calibrage_par_tranche
 
 
@@ -184,20 +185,20 @@ def traiter_menu_owner(wa: str, texte: str) -> str | None:
 def _owner_menu_principal() -> str:
     now = datetime.now().strftime("%d/%m/%Y %H:%M")
     return (
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"🏛️ *BADF Ltd — TABLEAU DE BORD*\n"
-        f"       _{now}_\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"*1* → 📊 Rapport du jour (temps réel)\n"
-        f"*2* → 📈 Rapport 7 derniers jours\n"
-        f"*3* → 📆 Rapport du mois en cours\n"
-        f"*4* → 🏦 État de toutes les tontines\n"
-        f"*5* → 🔐 Réserve de garantie BADF\n"
-        f"*6* → 📅 Historique personnalisé (N jours)\n"
-        f"*7* → 👥 Statistiques membres\n"
-        f"*8* → 🚨 Rapport fugitifs & pertes\n"
-        f"*9* → 🔒 Fermer\n\n"
-        f"_Tapez le numéro de votre choix._"
+        "🏛️ *BADF Ltd — TABLEAU DE BORD*\n"
+        f"_{now}_\n"
+        f"{SEP}\n"
+        "1 · 📊 Rapport du jour\n"
+        "2 · 📈 7 derniers jours\n"
+        "3 · 📆 Mois en cours\n"
+        "4 · 🏦 Tontines\n"
+        "5 · 🔐 Réserve BADF\n"
+        "6 · 📅 Historique\n"
+        "7 · 👥 Membres\n"
+        "8 · 🚨 Fugitifs\n"
+        "9 · 🔒 Fermer\n"
+        f"{SEP}\n"
+        "_Répondez par un chiffre_"
     )
 
 
