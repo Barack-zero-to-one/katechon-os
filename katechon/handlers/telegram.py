@@ -9,10 +9,9 @@ identifiant. Chaque message devient un MessageEntrant routé par
 katechon.handlers.webhook.traiter_message, comme un message WhatsApp.
 
 Deux parcours sont propres à Telegram :
-  - /start <code> : inscription par lien d'invitation. Le membre est créé,
-    mais n'entre dans le calendrier de bouffage qu'après avoir donné un numéro
-    Mobile Money valide avec son opérateur (règle : aucun bouffage ne doit
-    bloquer faute de numéro de retrait) ;
+  - /start <code> : inscription par lien d'invitation, au prénom seul
+    (onboarding zéro friction) : le membre confirme son prénom par OUI et entre
+    au calendrier. Son numéro Mobile Money est demandé le jour de son bouffage ;
   - my_chat_member : le bot ajouté à un groupe relie ce groupe à la tontine
     du même nom.
 """
@@ -43,7 +42,7 @@ __all__ = ["webhook_telegram", "register_telegram"]
 log = logging.getLogger("BarackCorp")
 
 DELAI_NUMERO = 3600          # s : au-delà, le lien doit être recliqué
-_attente_momo = {}           # tg:<id> → {"tontine_id": int, "ts": float, "propose": (numéro, opérateur)}
+_attente_momo = {}           # tg:<id> → {"tontine_id", "ts", "nom", "nouveau", "prenom", "langue"} : inscription en cours
 _verrous = {}                # tg:<id> → Lock : une seule étape d'inscription à la fois par membre
 _verrous_lock = threading.Lock()
 
@@ -64,6 +63,35 @@ def _purger_attentes():
 MSG_NUMERO = t("tg.numero", "fr")
 
 
+_OUI_INSCRIPTION = {"OUI", "O", "OK", "YES", "Y", "D'ACCORD", "DACCORD", "👍", "✅"}
+
+
+def _est_oui(texte: str) -> bool:
+    """OUI tolérant : « oui », « Oui. », « ok ! », « yes », 👍."""
+    brut = (texte or "").strip().upper()
+    return brut in _OUI_INSCRIPTION or re.sub(r"[^A-Z']", "", brut) in _OUI_INSCRIPTION
+
+
+_PRENOM_SAISI = re.compile(r"[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s\-'.]{2,39}")
+
+
+_MOTS_RESERVES = {"menu", "aide", "help", "non", "no", "start", "annuler", "cancel", "stop"}
+
+
+def _prenom_saisi_valide(texte: str) -> bool:
+    """Un prénom (couche 24) : lettres, espaces, tiret, apostrophe, point ; 3 à 40 caractères ;
+    jamais un mot de commande (« menu », « non »…)."""
+    return bool(_PRENOM_SAISI.fullmatch(texte or "")) and (texte or "").strip().lower() not in _MOTS_RESERVES
+
+
+def _question_prenom(wa: str, attente: dict, lang: str):
+    """Propose le prénom à confirmer, ou le demande s'il n'y en a pas de valide."""
+    if attente.get("prenom"):
+        wa_prive(wa, t("tg.prenom", lang, nom=attente.get("nom", ""), prenom=attente["prenom"]))
+    else:
+        wa_prive(wa, t("tg.prenom_demande", lang, nom=attente.get("nom", "")))
+
+
 def _demarrer(wa: str, code: str, prenom: str):
     tid = lire_code(code)
     lang = langue_ou_fr(wa)
@@ -73,31 +101,52 @@ def _demarrer(wa: str, code: str, prenom: str):
         if not tontine or tontine.get("statut") != "Active":
             wa_prive(wa, t("tg.lien_invalide", lang))
             return
-        nom = prenom.strip() if _est_nom_valide(prenom or "") else f"Membre_{wa[-4:]}"
-        q(conn, """INSERT INTO membres (nom_complet, kyc_hash, whatsapp, adhesion_payee, statut_global, kyc_etape)
-                   VALUES (%s, md5(%s), %s, 1, 'Actif', 0) ON CONFLICT (whatsapp) DO NOTHING""",
-          (nom, f"TG{wa}", wa))
+        prenom_tg = " ".join((prenom or "").split())
+        prenom_tg = prenom_tg if _prenom_saisi_valide(prenom_tg) else ""   # même règle qu'un prénom tapé
+        fetchone(conn, """INSERT INTO membres (nom_complet, kyc_hash, whatsapp, adhesion_payee,
+                                                      statut_global, kyc_etape)
+                                 VALUES (%s, md5(%s), %s, 1, 'Actif', 0)
+                                 ON CONFLICT (whatsapp) DO NOTHING RETURNING id""",
+                        (prenom_tg or f"Membre_{wa[-4:]}", f"TG{wa}", wa))
         conn.commit()
-        membre = fetchone(conn, "SELECT id, blackliste, numero_momo FROM membres WHERE whatsapp=%s", (wa,))
+        # « Connu » se lit en base (déjà dans une tontine), jamais dans la mémoire du bot :
+        # après un redémarrage, un membre qui n'a pas fini son inscription confirme encore son prénom.
+        membre = fetchone(conn, """SELECT m.id, m.blackliste, m.nom_complet,
+                                          EXISTS (SELECT 1 FROM adhesions a WHERE a.membre_id = m.id) AS connu
+                                   FROM membres m WHERE m.whatsapp=%s""", (wa,))
     finally:
         release_conn(conn)
     if not membre or membre.get("blackliste"):
         wa_prive(wa, t("tg.inscription_impossible", lang))
         return
     log_audit("TELEGRAM_INVITATION", f"Membre#{membre['id']} → Tontine#{tid}", wa)
-    if langue_de(wa) is None:
-        # Nouveau membre : il choisit sa langue avant tout le reste.
-        _purger_attentes()
-        _attente_momo[wa] = {"tontine_id": tid, "ts": time_module.time(), "langue": True,
-                             "deja_momo": bool(membre.get("numero_momo")), "nom": tontine["nom"]}
-        wa_prive(wa, t("langue.choix"))
-        return
-    if membre.get("numero_momo"):
-        _inscrire(wa, membre["id"], tontine)
+    deja = _attente_valide(wa)
+    if deja and deja.get("tontine_id") == tid:
+        # Telegram rejoue un clic, ou le membre reclique : son étape continue.
+        deja["ts"] = time_module.time()
+        if deja.get("langue"):
+            wa_prive(wa, t("langue.choix"))
+        else:
+            _question_prenom(wa, deja, lang)
         return
     _purger_attentes()
-    _attente_momo[wa] = {"tontine_id": tid, "ts": time_module.time()}
-    wa_prive(wa, t("tg.bienvenue", lang, nom=tontine["nom"]))
+    # Nouveau membre : il confirme son prénom (inscription au prénom seul, aucun numéro :
+    # le numéro Mobile Money est demandé le jour de son bouffage). Membre connu : inscrit tout de suite.
+    stocke = membre.get("nom_complet") or ""
+    propose = stocke if _prenom_saisi_valide(stocke) and not stocke.startswith("Membre_") else prenom_tg
+    attente = {"tontine_id": tid, "ts": time_module.time(), "nom": tontine["nom"],
+               "nouveau": not membre.get("connu"), "prenom": propose}
+    if langue_de(wa) is None:
+        attente["langue"] = True
+        _attente_momo[wa] = attente
+        wa_prive(wa, t("langue.choix"))
+        return
+    if membre.get("connu"):
+        _attente_momo.pop(wa, None)
+        _inscrire(wa, membre["id"], tontine)
+        return
+    _attente_momo[wa] = attente
+    _question_prenom(wa, attente, lang)
 
 
 def _recevoir_langue(wa: str, texte: str, attente: dict):
@@ -109,26 +158,15 @@ def _recevoir_langue(wa: str, texte: str, attente: dict):
     definir_langue(wa, choix)
     attente.pop("langue", None)
     attente["ts"] = time_module.time()
-    if not attente.pop("deja_momo", False):
-        wa_prive(wa, t("tg.bienvenue", choix, nom=attente.get("nom", "")))
+    if attente.get("nouveau"):
+        _question_prenom(wa, attente, choix)
         return
     _attente_momo.pop(wa, None)
-    conn = get_conn()
-    try:
-        membre  = fetchone(conn, "SELECT id FROM membres WHERE whatsapp=%s", (wa,))
-        tontine = fetchone(conn, "SELECT id, nom, statut FROM tontines WHERE id=%s", (attente["tontine_id"],))
-    finally:
-        release_conn(conn)
-    if not membre:
-        wa_prive(wa, t("tg.compte_introuvable", choix))
-    elif not tontine or tontine.get("statut") != "Active":
-        wa_prive(wa, t("tg.lien_invalide", choix))
-    else:
-        _inscrire(wa, membre["id"], tontine)
+    _finir_inscription(wa, attente, choix, None)
 
 
 def _attente_valide(wa: str):
-    """L'attente du numéro de wa, ou None (et l'entrée est oubliée) si elle a expiré."""
+    """L'attente d'inscription de wa, ou None (et l'entrée est oubliée) si elle a expiré."""
     attente = _attente_momo.get(wa)
     if attente and time_module.time() - attente["ts"] > DELAI_NUMERO:
         _attente_momo.pop(wa, None)
@@ -137,6 +175,8 @@ def _attente_valide(wa: str):
 
 
 def _recevoir_numero(wa: str, texte: str):
+    """Étape d'inscription en cours : langue, puis prénom confirmé par OUI.
+    (Nom historique : l'inscription demandait un numéro Mobile Money.)"""
     lang = langue_ou_fr(wa)
     attente = _attente_valide(wa)
     if not attente:
@@ -145,38 +185,35 @@ def _recevoir_numero(wa: str, texte: str):
     if attente.get("langue"):
         _recevoir_langue(wa, texte, attente)
         return
-    propose = attente.get("propose")
-    if propose:
-        if (texte or "").strip().upper() not in ("OUI", "YES"):
-            attente.pop("propose", None)
-            wa_prive(wa, t("tg.recommence", lang))
+    attente["ts"] = time_module.time()
+    if _est_oui(texte):
+        if not attente.get("prenom"):
+            _question_prenom(wa, attente, lang)
             return
-        numero, operateur = propose
-    else:
-        lu = lire_numero_momo(texte)
-        if not lu:
-            wa_prive(wa, t("tg.illisible", lang))
-            return
-        attente["propose"] = lu
-        nom_op = "MTN" if lu[1] == "cm.mtn" else "Orange"
-        wa_prive(wa, t("tg.propose", lang, numero=lu[0], operateur=nom_op))
+        _attente_momo.pop(wa, None)
+        _finir_inscription(wa, attente, lang, attente["prenom"])
         return
+    saisi = " ".join((texte or "").split())
+    if not _prenom_saisi_valide(saisi):
+        wa_prive(wa, t("tg.prenom_invalide", lang))
+        return
+    attente["prenom"] = saisi
+    wa_prive(wa, t("tg.prenom_relu", lang, prenom=saisi))
 
+
+def _finir_inscription(wa: str, attente: dict, lang: str, prenom):
     conn = get_conn()
     try:
         membre  = fetchone(conn, "SELECT id FROM membres WHERE whatsapp=%s", (wa,))
         tontine = fetchone(conn, "SELECT id, nom, statut FROM tontines WHERE id=%s", (attente["tontine_id"],))
-        if membre:
-            q(conn, "UPDATE membres SET numero_momo=%s, operateur_momo=%s WHERE id=%s",
-              (numero, operateur, membre["id"]))
+        if membre and prenom:
+            q(conn, "UPDATE membres SET nom_complet=%s WHERE id=%s", (prenom, membre["id"]))
             conn.commit()
     finally:
         release_conn(conn)
-    _attente_momo.pop(wa, None)
     if not membre:
         wa_prive(wa, t("tg.compte_introuvable", lang))
         return
-    log_audit("TELEGRAM_NUMERO_MOMO", f"Membre#{membre['id']} | {numero} ({operateur})", wa)
     if not tontine or tontine.get("statut") != "Active":
         wa_prive(wa, t("tg.tontine_fermee", lang))
         return

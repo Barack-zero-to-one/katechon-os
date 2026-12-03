@@ -674,7 +674,7 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
         "SELECT nom_complet, whatsapp FROM membres WHERE id=%s", (membre_id,))
     tontine = fetchone(conn,
         "SELECT nom FROM tontines WHERE id=%s", (tontine_id,))
-    # Numéro de retrait déjà connu (membre Telegram, enregistré à l'inscription) :
+    # Numéro de retrait déjà connu (enregistré par le membre avec « Mon numéro ») :
     # le DM ne le redemande pas, et il est appliqué juste après.
     numero_connu = fetchone(conn, "SELECT id, nom_complet, whatsapp, numero_momo, operateur_momo "
                                   "FROM membres WHERE id=%s AND numero_momo IS NOT NULL "
