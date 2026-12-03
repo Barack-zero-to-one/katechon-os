@@ -1070,7 +1070,6 @@ def verifier_suspensions_retard():
             release_conn(conn)
 
 
-@healed(financier=True)
 def relancer_listes_de_bouffage():
     """La liste de bouffage demandée à l'admin n'est pas venue après 2 h : un deuxième
     message, une seule fois (UPDATE conditionnel : jamais deux relances, même si deux
@@ -1102,6 +1101,7 @@ def relancer_listes_de_bouffage():
             release_conn(conn)
 
 
+@healed(financier=True)
 def detecter_fugitifs():
     """
     Détection quotidienne des membres qui ont bouffé et n'ont plus cotisé.
