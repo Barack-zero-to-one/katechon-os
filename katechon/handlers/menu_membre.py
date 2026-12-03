@@ -18,6 +18,7 @@ from typing import Optional
 
 from katechon.core.audit import log_audit
 from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn
+from katechon.core.reclamations import enregistrer_reclamation
 from katechon.core.etat import _sessions_kyc, _sessions_lock, _sessions_membre, session_valide
 from katechon.core.langue import definir_langue, langue_de, langue_ou_fr, lire_choix_langue
 from katechon.messaging.i18n import libelle, t
@@ -34,7 +35,7 @@ from katechon.core.socle import (
     normaliser_numero,
     valider_numero_cameroun,
 )
-from katechon.messaging.whatsapp import wa_admin, wa_prive
+from katechon.messaging.whatsapp import wa_prive
 
 __all__ = ["_demarrer_collecte_nom", "traiter_kyc", "_finaliser_nom", "traiter_menu_membre",
     "_repondre_rang", "_repondre_caution", "_init_paiement_cotisation"]
@@ -349,12 +350,9 @@ def traiter_menu_membre(wa: str, texte: str, est_media: bool = False) -> str:
                 (membre["id"],))) or "aucune"
         finally:
             release_conn(conn)
-        wa_admin(
-            f"🎧 *SERVICE CLIENT — NOUVELLE RÉCLAMATION*\n"
-            f"👤 {membre['nom_complet']} ({wa})\n"
-            f"🏦 Tontine(s) : {tontines}\n"
-            f"📝 {texte}"
-        )
+        # Service client : enregistrée en base et dans logs/reclamations.csv, jamais
+        # envoyée en message (le dispositif ne dépend pas d'un owner).
+        enregistrer_reclamation(membre["id"], wa, membre["nom_complet"], tontines, texte)
         log_audit("SIGNALEMENT", texte, wa)
         _sessions_membre.pop(wa, None)
         return t("membre.signalement_ok", lang)

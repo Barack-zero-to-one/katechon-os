@@ -507,6 +507,18 @@ def init_db():
         # survit aux sessions de 300 s) et relance unique si elle ne vient pas.
         "ALTER TABLE tontines ADD COLUMN IF NOT EXISTS liste_demandee_le TIMESTAMPTZ",
         "ALTER TABLE tontines ADD COLUMN IF NOT EXISTS liste_relancee_le TIMESTAMPTZ",
+        # Réclamations du service client (menu membre, option 8) : enregistrées ici et
+        # dans logs/reclamations.csv, jamais envoyées en message à un owner.
+        """CREATE TABLE IF NOT EXISTS reclamations (
+            id          SERIAL      PRIMARY KEY,
+            cree_le     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            membre_id   INTEGER     REFERENCES membres(id),
+            identifiant TEXT,
+            nom         TEXT,
+            tontines    TEXT,
+            texte       TEXT        NOT NULL,
+            statut      TEXT        NOT NULL DEFAULT 'Ouverte'
+        )""",
     ]:
         try:
             c.execute("SAVEPOINT mig")
