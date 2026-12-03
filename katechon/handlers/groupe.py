@@ -22,6 +22,7 @@ from katechon.core.etat import _groupes_intro_envoyes, _sessions_config, _sessio
 from katechon.core.health import healed
 from katechon.handlers.langue import MOTS_LANG, traiter_langue_groupe
 from katechon.messaging.messages import MSG_INTRO_GROUPE, msg_dm_admin_bienvenue, msg_intro_groupe, msg_kyc_groupe
+from katechon.messaging.style import barre, carte_groupe
 from katechon.core.socle import (FRAIS_FMP, IRA_CAP_PCT, IRA_CLIFF_PCT, IRA_DAILY_PCT, IRA_GRACE_MIN,
                                  est_admin, est_owner, normaliser_numero)
 from katechon.messaging.whatsapp import (
@@ -709,15 +710,11 @@ def _groupe_liste_cotisations(wa_admin: str, group_id: str) -> str:
     net_tontine = total_coll - total_fmp
 
     now_str = datetime.now().strftime("%d/%m/%Y %H:%M")
-    lignes  = [
-        f"📊 *{tnom} — {now_str}*",
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        f"",
-    ]
+    lignes  = []
 
     # Ont cotisé
     if ont_paye:
-        lignes.append(f"✅ *ONT COTISÉ ({nb_ok}/{nb_total})*")
+        lignes.append("✅ *Ont cotisé*")
         for m in ont_paye:
             c      = next((x for x in cotis_ok if x["membre_id"] == m["id"]), None)
             mont   = c["montant_declare"] if c and c["montant_declare"] else montant
@@ -725,38 +722,37 @@ def _groupe_liste_cotisations(wa_admin: str, group_id: str) -> str:
             nb_pl  = m.get("nombre_places") or 1
             pl_txt = f" ×{nb_pl}" if nb_pl > 1 else ""
             lignes.append(
-                f"  @{m['nom_complet']}{pl_txt} — *{mont:,} FCFA*"
+                f"  @{m['nom_complet']}{pl_txt} · *{mont:,} FCFA*"
                 + (f" _(FMP BADF : {fmp_m:,} FCFA)_" if fmp_m > 0 else "")
             )
     else:
-        lignes.append(f"✅ *ONT COTISÉ (0/{nb_total})*")
+        lignes.append("✅ *Ont cotisé*")
         lignes.append("  Aucun pour l'instant.")
 
     lignes.append("")
 
     # N'ont pas cotisé
     if nont_pas:
-        lignes.append(f"❌ *N'ONT PAS COTISÉ ({len(nont_pas)}/{nb_total})*")
+        lignes.append("❌ *N'ont pas cotisé*")
         for m in nont_pas:
             nb_pl  = m.get("nombre_places") or 1
             attendu = montant * nb_pl
-            pl_txt  = f" ×{nb_pl} = {attendu:,} FCFA attendu" if nb_pl > 1 else f" — {attendu:,} FCFA attendu"
+            pl_txt  = f" ×{nb_pl} · {attendu:,} FCFA attendus" if nb_pl > 1 else f" · {attendu:,} FCFA attendus"
             lignes.append(f"  @{m['nom_complet']}{pl_txt}")
     else:
-        lignes.append("🎉 *TOUS LES MEMBRES ONT COTISÉ !*")
+        lignes.append("🎉 *Tous les membres ont cotisé !*")
 
-    lignes += [
-        "",
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        f"💰 Collecté     : *{total_coll:,} FCFA*",
-        *(([f"💼 FMP BADF {int(fmp_pct*100)}%  : *{total_fmp:,} FCFA*",
-            f"📦 Net tontine  : *{net_tontine:,} FCFA*"]) if total_fmp > 0 else []),
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        f"_Katechon OS — BADF Ltd_",
-    ]
+    totaux = "\n".join([
+        f"💰 Collecté : *{total_coll:,} FCFA*",
+        *(([f"💼 FMP BADF {int(fmp_pct*100)}% : *{total_fmp:,} FCFA*",
+            f"📦 Net tontine : *{net_tontine:,} FCFA*"]) if total_fmp > 0 else []),
+    ])
 
     log_audit("LISTE_GROUPE", f"Admin:{wa_admin} Tontine:{tid} {nb_ok}/{nb_total}", wa_admin)
-    return "\n".join(lignes)
+    return carte_groupe(
+        "📊", "Cotisations du jour", tnom,
+        f"✅ *{nb_ok}/{nb_total}* ont cotisé\n{barre(nb_ok, nb_total)}",
+        "\n".join(lignes), totaux, quand=now_str)
 
 
 def _traiter_commande_groupe(wa: str, texte: str, group_id: str, group_name: str = ""):
@@ -904,11 +900,8 @@ def _groupe_rappel_manuel(wa_admin: str, group_id: str) -> str:
 
     retards = [m for m in membres if m["id"] not in ids_ok]
     if not retards:
-        return (
-            f"✅ *{tontine['nom']}*\n\n"
-            f"Tous les membres ont cotisé aujourd'hui ! 🎉\n\n"
-            f"_Katechon OS — BADF Ltd_"
-        )
+        return carte_groupe("✅", "Tout le monde a cotisé", tontine["nom"],
+                            "Tous les membres ont cotisé aujourd'hui ! 🎉")
 
     mentions = "\n".join(f"  @{m['nom_complet']}" for m in retards)
     conn2 = get_conn()
@@ -922,16 +915,12 @@ def _groupe_rappel_manuel(wa_admin: str, group_id: str) -> str:
         release_conn(conn2)
     num_col = adm_col["numero_collecte"] if adm_col else "— demandez à l'admin"
 
-    return (
-        f"⏰ *RAPPEL COTISATION — {tontine['nom']}*\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"Les membres suivants n'ont pas encore cotisé :\n\n"
-        f"{mentions}\n\n"
-        f"📱 Virez *{tontine['montant_place']:,} FCFA* → *{num_col}*\n"
-        f"📸 Puis envoyez votre screenshot ici.\n\n"
-        f"⏰ Heure limite : *{tontine['heure_limite']}*\n\n"
-        f"_Katechon OS — BADF Ltd_"
-    )
+    return carte_groupe(
+        "⏰", "Rappel cotisation", tontine["nom"],
+        f"Pas encore cotisé :\n{mentions}",
+        f"📱 *{tontine['montant_place']:,} FCFA* → *{num_col}*\n"
+        f"📸 Puis envoyez la capture d'écran ici.\n"
+        f"⏰ Limite : *{tontine['heure_limite']}*")
 
 
 def _greenapi_get_pushname(wa: str) -> str:

@@ -63,6 +63,7 @@ from katechon.finance.trust_graph import (
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_kick_membre, wa_owner, wa_prive
 from katechon.core.langue import langue_de, langue_ou_fr, langue_tontine
 from katechon.messaging.i18n import t as _t
+from katechon.messaging.style import carte_groupe
 
 __all__ = ["kick_membre_si_bot_admin", "wa_mentionner_retardataires",
     "_passer_a_cotisation_suivante", "traiter_menu_admin"]
@@ -1657,14 +1658,12 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
 
         # Annoncer dans le groupe
         if t_new and t_new.get("whatsapp_groupe"):
-            wa_groupe(t_new["whatsapp_groupe"],
-                f"📢 *{tnom} — MODIFICATION DES HORAIRES*\n\n"
-                f"🕐 Ouverture cotisations : *{t_new['heure_ouverture']}*\n"
-                f"🕐 Limite cotisations    : *{t_new['heure_limite']}*\n"
-                f"🕐 Rappel non-cotisants  : *{t_new['heure_rappel']}*\n"
-                f"🏆 Bouffage              : *{t_new['heure_bouffage']}*\n\n"
-                f"_KATECHON OS — BADF Ltd_"
-            )
+            wa_groupe(t_new["whatsapp_groupe"], carte_groupe(
+                "📢", "Nouveaux horaires", tnom,
+                f"🔓 Ouverture : *{t_new['heure_ouverture']}*\n"
+                f"⏰ Limite : *{t_new['heure_limite']}*\n"
+                f"🔔 Rappel : *{t_new['heure_rappel']}*\n"
+                f"🏆 Bouffage : *{t_new['heure_bouffage']}*"))
 
         sess["etape"] = "menu"
         return (
