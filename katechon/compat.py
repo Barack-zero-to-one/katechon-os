@@ -231,7 +231,7 @@ from katechon.finance.jobs import (   # katechon/finance/jobs.py
     traiter_bouffages_suspects_expires, _verifier_historique_avant_bouffage,
     notifier_prochain_bouffage, rappel_ouverture, rappel_matin, rappel_non_cotisants,
     verifier_suspensions_retard, detecter_fugitifs, backup_postgresql, generer_codes_ussd,
-    texte_codes_ussd_pour_admin, verifier_dettes_badf_impayees,
+    texte_codes_ussd_pour_admin, verifier_dettes_badf_impayees, relancer_listes_de_bouffage,
 )
 
 
