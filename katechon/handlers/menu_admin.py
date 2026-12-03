@@ -230,6 +230,19 @@ def _relecture_saisie(etape: str, texte: str):
     return None
 
 
+def _lignes_liste_bouffage(conn, tid: int) -> list:
+    """La liste du cycle en cours, une ligne par passage : « 01. Awa · 📅 05/12 ».
+    « 01. » et non « 01 · » : sur Telegram, « N · » ferait un bouton de menu."""
+    rows = fetchall(conn, """SELECT lp.ordre, lp.date_bouffage, COALESCE(m.nom_complet, lp.nickname, '???') AS nom
+                             FROM liste_passage lp
+                             JOIN tontines t ON t.id = lp.tontine_id
+                             LEFT JOIN membres m ON m.id = lp.membre_id
+                             WHERE lp.tontine_id=%s AND lp.cycle = t.cycle_actuel
+                             ORDER BY lp.ordre""", (tid,))
+    return [f"{str(r['ordre']).zfill(2)}. {r['nom']}"
+            + (f" · 📅 {r['date_bouffage']:%d/%m}" if r["date_bouffage"] else "") for r in rows]
+
+
 def _echeance_cotisation(tontine: dict, dt) -> datetime:
     """Échéance de la période due à laquelle appartient dt : la règle de confirmer_cotisation
     (ira_engine.echeance_periode, heure de Douala), pour qu'une période soit la même partout."""
@@ -373,19 +386,40 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 lines.append(f"• Tapez : *admin {t['nom']}*")
             return "\n".join(lines)
 
-    # Liste de bouffage demandée : reçue même après l'expiration de la session (l'admin
-    # peut répondre des heures plus tard), pour la seule tontine qui l'attend.
-    if parser_liste_passage(texte) and (not session_valide(_sessions_admin, wa)
-                                        or _sessions_admin[wa].get("etape") == "menu"):
-        conn_l = get_conn()
-        try:
-            attend = fetchall(conn_l, """SELECT t.id, t.nom FROM tontines t
-                                         JOIN admins_groupe a ON a.tontine_id = t.id
-                                         WHERE a.whatsapp=%s AND t.liste_demandee_le IS NOT NULL
-                                         ORDER BY t.id LIMIT 2""", (wa,))
-        finally:
-            release_conn(conn_l)
-        if len(attend) == 1:
+    # Une liste de bouffage datée n'est jamais perdue.
+    # Session ouverte : elle part à la liste de la tontine de la session, quelle que soit
+    # l'étape (l'option 13 attend « 3,1,2 » et la refusait après l'avoir relue).
+    # Session expirée (l'admin répond des heures plus tard) : la seule tontine qui l'attend,
+    # sinon une réponse claire au lieu du silence.
+    if parser_liste_passage(texte):
+        if session_valide(_sessions_admin, wa):
+            s_l = _sessions_admin[wa]
+            if s_l.get("etape") != "attente_liste" and s_l.get("tontine_id"):
+                # Le bot attend la liste d'une seule autre tontine de cet admin : c'est elle.
+                conn_l = get_conn()
+                try:
+                    attend = fetchall(conn_l, """SELECT t.id, t.nom FROM tontines t
+                                                 JOIN admins_groupe a ON a.tontine_id = t.id
+                                                 WHERE a.whatsapp=%s AND t.liste_demandee_le IS NOT NULL
+                                                 ORDER BY t.id LIMIT 2""", (wa,))
+                finally:
+                    release_conn(conn_l)
+                if len(attend) == 1:
+                    s_l["tontine_id"], s_l["tontine_nom"] = attend[0]["id"], attend[0]["nom"]
+                s_l["etape"], s_l["data"] = "attente_liste", {}
+                s_l.pop("saisie_a_confirmer", None)
+        else:
+            conn_l = get_conn()
+            try:
+                attend = fetchall(conn_l, """SELECT t.id, t.nom FROM tontines t
+                                             JOIN admins_groupe a ON a.tontine_id = t.id
+                                             WHERE a.whatsapp=%s AND t.liste_demandee_le IS NOT NULL
+                                             ORDER BY t.id LIMIT 2""", (wa,))
+            finally:
+                release_conn(conn_l)
+            if len(attend) != 1:
+                return ("📋 J'ai reçu une liste de bouffage mais je ne sais pas pour quelle tontine.\n"
+                        "Tapez *admin*, puis *16*, puis renvoyez la liste.")
             _sessions_admin[wa] = {"tontine_id": attend[0]["id"], "tontine_nom": attend[0]["nom"],
                                    "etape": "attente_liste", "data": {}, "ts": time_module.time()}
 
@@ -442,7 +476,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"  {str(e['ordre']).zfill(2)}- {e['nickname']}  "
                 f"{'📅 ' + e['date_bouffage'] if e['date_bouffage'] else '⚠️ date invalide'}"
                 for e in lignes_parsees)
-            return (f"📋 *Voici la liste que j'ai comprise :*\n\n{relue}\n\n"
+            return (f"📋 *Voici la liste que j'ai comprise :*\n🏦 Tontine : *{tnom}*\n\n{relue}\n\n"
                     "C'est bien ça ?\nRépondez *OUI* pour l'enregistrer, ou *NON* pour la corriger.")
 
         if not lignes_parsees:
@@ -556,6 +590,22 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"Tapez *admin* puis *3* pour la consulter."
             )
 
+        # Le groupe voit qui bouffe quand (jamais un montant).
+        try:
+            conn4 = get_conn()
+            try:
+                lignes_g = _lignes_liste_bouffage(conn4, tid)
+                t4 = fetchone(conn4, "SELECT nom, whatsapp_groupe, cycle_actuel FROM tontines WHERE id=%s", (tid,))
+            finally:
+                release_conn(conn4)
+            if t4 and t4.get("whatsapp_groupe") and lignes_g:
+                wa_groupe(t4["whatsapp_groupe"], carte_groupe(
+                    "📋", "Liste de bouffage", t4["nom"], "\n".join(lignes_g),
+                    "Chacun reçoit son argent le jour indiqué, à l'heure du bouffage.",
+                    quand=f"cycle {t4['cycle_actuel'] or 1}"))
+        except Exception as e:
+            log.error(f"❌ Publication de la liste au groupe, tontine {tid} : {e}")
+
         return (
             f"✅ *LISTE ENREGISTRÉE — {tnom or 'Tontine'}*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -647,7 +697,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             lines.append(
                 f"{str(p['ordre']).zfill(2)}- {s}{risk} {nom}{lien}{date}"
             )
-        return "\n".join(lines) if passages else f"⚠️ Aucune liste enregistrée — {tnom}\nUtilisez l'option 13 pour saisir la liste."
+        return "\n".join(lines) if passages else f"⚠️ Aucune liste enregistrée — {tnom}\nUtilisez l'option 16 pour envoyer la liste."
 
     # ── Option 4 : Modifier ordre / Forcer cashout ───────────────────────
     elif texte == "4" and sess["etape"] == "menu":
@@ -1467,7 +1517,9 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         sess["etape"]          = "ordre_init_saisie"
         sess["data"]["ordre_membres"] = membres
         return (
-            f"📋 *ORDRE INITIAL DE BOUFFAGE — {tnom}*\n\n"
+            f"📋 *ORDRE INITIAL DE BOUFFAGE — {tnom}*\n"
+            f"_Réordonne les membres inscrits. Pour envoyer la liste datée "
+            f"(01- Prénom JJ/MM/AA), utilisez l'option *16*._\n\n"
             f"Membres actuels ({len(membres)}) :\n{liste}\n\n"
             f"─────────────────────────────────────\n"
             f"Entrez l'ordre souhaité en séparant les numéros par des virgules.\n\n"
@@ -1793,6 +1845,32 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"le numéro de collecte est le sien."))
         return (f"✅ Votre cotisation de *{d['montant']:,} FCFA* est enregistrée pour *{tnom}*.\n"
                 f"Le groupe en est informé.\n\n" + MENU_ADMIN_TXT)
+
+    # ── Option 16 : Liste de bouffage — envoyer ou remplacer la liste datée ──
+    # La suite (relecture, OUI, remplacement, enregistrement, publication) est le
+    # bloc « attente_liste » plus haut.
+    elif texte == "16" and sess["etape"] == "menu":
+        conn = get_conn()
+        try:
+            t16 = fetchone(conn, "SELECT cycle_actuel FROM tontines WHERE id=%s", (tid,))
+            nb16 = fetchone(conn, "SELECT COUNT(*) n FROM adhesions WHERE tontine_id=%s AND statut='Actif'",
+                            (tid,))["n"]
+            lignes16 = _lignes_liste_bouffage(conn, tid)
+        finally:
+            release_conn(conn)
+        sess["etape"], sess["data"] = "attente_liste", {}
+        tete = (f"📋 *Liste de bouffage — {tnom}*\n"
+                f"Cycle {(t16 or {}).get('cycle_actuel') or 1} · {nb16} membre{'s' if nb16 > 1 else ''} "
+                f"actif{'s' if nb16 > 1 else ''}\n\n")
+        if lignes16:
+            return (tete + "Liste actuelle :\n" + "\n".join(lignes16) + "\n\n"
+                    "Envoyez une nouvelle liste pour la remplacer, une ligne par passage :\n"
+                    "*01- Prénom JJ/MM/AA*\n\n"
+                    "Tapez *0* pour revenir au menu.")
+        return (tete + "Envoyez la liste, une ligne par passage :\n"
+                "*01- Prénom JJ/MM/AA*\n\n"
+                "Exemple :\n01- Awa 05/12/26\n02- Paul 06/12/26\n\n"
+                "Tapez *0* pour revenir au menu.")
 
     # ── Option 15 : Confirmer / Rejeter cotisations (PATCH 5 v9.18 — OUI/NON) ─
     elif texte == "15" and sess["etape"] == "menu":
