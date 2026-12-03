@@ -278,8 +278,16 @@ _FR = {
                    "Êtes-vous sûr que c'est ce numéro ?\n"
                    "Répondez *OUI* pour confirmer, ou n'importe quoi d'autre pour corriger."),
     "tg.compte_introuvable": "❌ Votre compte est introuvable. Recliquez le lien d'invitation.",
-    "tg.tontine_fermee": "❌ Cette tontine n'est plus ouverte aux inscriptions. Votre numéro est enregistré.",
+    "tg.tontine_fermee": "❌ Cette tontine n'est plus ouverte aux inscriptions.",
     "tg.inscrit": "✅ Vous êtes inscrit dans *{nom}*.\n_Tapez *menu*_",
+    "tg.prenom": ("👋 Bienvenue dans *{nom}* !\n\n"
+                  "Vous serez inscrit sous le prénom *{prenom}*.\n"
+                  "C'est bien ça ? Répondez *OUI*, ou tapez votre prénom."),
+    "tg.prenom_relu": ("Vous serez inscrit sous le prénom *{prenom}*.\n"
+                       "C'est bien ça ? Répondez *OUI*, ou tapez votre prénom."),
+    "tg.prenom_demande": "👋 Bienvenue dans *{nom}* !\n\nTapez votre prénom pour vous inscrire.",
+    "tg.prenom_invalide": ("❌ Prénom non reconnu (lettres uniquement, 3 caractères minimum).\n"
+                           "Tapez votre prénom."),
 }
 
 _EN = {
@@ -500,8 +508,16 @@ _EN = {
                    "Are you sure this is the right number?\n"
                    "Reply *YES* to confirm, or anything else to correct it."),
     "tg.compte_introuvable": "❌ Your account cannot be found. Click the invitation link again.",
-    "tg.tontine_fermee": "❌ This tontine is no longer open for registration. Your number is saved.",
+    "tg.tontine_fermee": "❌ This tontine is no longer open for registration.",
     "tg.inscrit": "✅ You are registered in *{nom}*.\n_Type *menu*_",
+    "tg.prenom": ("👋 Welcome to *{nom}*!\n\n"
+                  "You will be registered under the first name *{prenom}*.\n"
+                  "Is that right? Reply *YES*, or type your first name."),
+    "tg.prenom_relu": ("You will be registered under the first name *{prenom}*.\n"
+                       "Is that right? Reply *YES*, or type your first name."),
+    "tg.prenom_demande": "👋 Welcome to *{nom}*!\n\nType your first name to register.",
+    "tg.prenom_invalide": ("❌ First name not recognised (letters only, at least 3 characters).\n"
+                           "Type your first name."),
 }
 
 # Valeurs brutes de la base affichées aux membres : en français, la valeur elle-même
