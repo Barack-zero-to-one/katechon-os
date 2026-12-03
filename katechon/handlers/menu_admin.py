@@ -305,6 +305,22 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 lines.append(f"• Tapez : *admin {t['nom']}*")
             return "\n".join(lines)
 
+    # Liste de bouffage demandée : reçue même après l'expiration de la session (l'admin
+    # peut répondre des heures plus tard), pour la seule tontine qui l'attend.
+    if parser_liste_passage(texte) and (not session_valide(_sessions_admin, wa)
+                                        or _sessions_admin[wa].get("etape") == "menu"):
+        conn_l = get_conn()
+        try:
+            attend = fetchall(conn_l, """SELECT t.id, t.nom FROM tontines t
+                                         JOIN admins_groupe a ON a.tontine_id = t.id
+                                         WHERE a.whatsapp=%s AND t.liste_demandee_le IS NOT NULL
+                                         ORDER BY t.id LIMIT 2""", (wa,))
+        finally:
+            release_conn(conn_l)
+        if len(attend) == 1:
+            _sessions_admin[wa] = {"tontine_id": attend[0]["id"], "tontine_nom": attend[0]["nom"],
+                                   "etape": "attente_liste", "data": {}, "ts": time_module.time()}
+
     if not session_valide(_sessions_admin, wa):
         return ""
 
@@ -314,8 +330,30 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
 
     # ══ SESSION ATTENTE LISTE — interceptée avant le menu principal ════════
     if sess.get("etape") == "attente_liste":
+        d, rep_l = sess["data"], texte.strip().upper()
+        if d.get("liste_a_confirmer") and rep_l in ("OUI", "O", "YES", "Y"):
+            texte, d["liste_confirmee"] = d.pop("liste_a_confirmer"), True
+        elif d.get("liste_a_confirmer") and rep_l in ("NON", "N", "NO"):
+            d.pop("liste_a_confirmer", None)
+            return ("D'accord. Renvoyez la liste corrigée, une ligne par passage :\n"
+                    "*01- Prénom JJ/MM/AA*")
+        elif d.get("confirme_remplacement") == "attente" and rep_l in ("OUI", "O", "YES", "Y"):
+            texte, d["liste_confirmee"], d["confirme_remplacement"] = d.pop("liste_en_attente", texte), True, "oui"
+        elif d.get("confirme_remplacement") == "attente" and rep_l in ("NON", "N", "NO"):
+            d.pop("confirme_remplacement", None)
+            d.pop("liste_en_attente", None)
+            return "❌ Remplacement annulé. La liste existante est conservée."
         # Vérifier si le message ressemble à une liste de passage
         lignes_parsees = parser_liste_passage(texte)
+        if lignes_parsees and not d.pop("liste_confirmee", False):
+            # Relue avant tout enregistrement : « C'est bien ça ? »
+            d["liste_a_confirmer"] = texte
+            relue = "\n".join(
+                f"  {str(e['ordre']).zfill(2)}- {e['nickname']}  "
+                f"{'📅 ' + e['date_bouffage'] if e['date_bouffage'] else '⚠️ date invalide'}"
+                for e in lignes_parsees)
+            return (f"📋 *Voici la liste que j'ai comprise :*\n\n{relue}\n\n"
+                    "C'est bien ça ?\nRépondez *OUI* pour l'enregistrer, ou *NON* pour la corriger.")
 
         if not lignes_parsees:
             # Pas une liste → peut-être une question ou commande
@@ -384,6 +422,13 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         except BouffageARegler as e:
             sess["data"].pop("liste_en_attente", None)
             return msg_bouffage_a_regler(e.args[0])
+        sess["data"].pop("confirme_remplacement", None)
+        conn_r = get_conn()
+        try:   # liste reçue : fin de l'attente et de la relance
+            q(conn_r, "UPDATE tontines SET liste_demandee_le=NULL WHERE id=%s", (tid,))
+            conn_r.commit()
+        finally:
+            release_conn(conn_r)
 
         # Construire le récapitulatif
         recap_lignes = [

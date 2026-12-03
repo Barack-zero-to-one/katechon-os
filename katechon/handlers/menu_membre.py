@@ -87,7 +87,21 @@ def traiter_kyc(wa: str, texte: str, est_media: bool = False) -> bool:
             wa_prive(wa, t("kyc.nom_invalide", lang))
             return True
         sess["data"]["kyc_nom"] = nom
-        _finaliser_nom(wa, nom)
+        sess["etape"] = "nom_ok"
+        sess["ts"] = time_module.time()
+        wa_prive(wa, t("kyc.confirmer_nom", lang, nom=nom))
+        return True
+
+    # ══ CONFIRMATION DU PRÉNOM : « c'est bien ça ? » ════════════════════
+    if etape == "nom_ok":
+        rep = texte.strip().upper()
+        if rep in ("OUI", "O", "YES", "Y"):
+            _finaliser_nom(wa, sess["data"]["kyc_nom"])
+        elif rep in ("NON", "N", "NO"):
+            sess["etape"] = 0
+            wa_prive(wa, t("kyc.demande_nom", lang))
+        else:
+            wa_prive(wa, t("kyc.confirmer_nom", lang, nom=sess["data"]["kyc_nom"]))
 
     return True
 

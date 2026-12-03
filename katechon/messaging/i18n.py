@@ -67,6 +67,8 @@ _FR = {
         "Quel est votre *prénom ou surnom* ?"
     ),
     "kyc.stop": "⏸️ KYC interrompu.\nTapez *menu* quand vous serez prêt à reprendre.",
+    "kyc.confirmer_nom": ("Vous vous appelez *{nom}*, c'est bien ça ?\n"
+                          "Répondez *OUI* pour confirmer, ou *NON* pour corriger."),
     "kyc.nom_invalide": (
         "❌ Prénom invalide.\n"
         "Entrez votre *prénom ou surnom* (lettres uniquement).\n"
@@ -281,6 +283,8 @@ _EN = {
         "What is your *first name or nickname*?"
     ),
     "kyc.stop": "⏸️ Sign-up paused.\nType *menu* when you are ready to continue.",
+    "kyc.confirmer_nom": ("Your name is *{nom}*, is that right?\n"
+                          "Reply *YES* to confirm, or *NO* to correct it."),
     "kyc.nom_invalide": (
         "❌ Invalid name.\n"
         "Enter your *first name or nickname* (letters only).\n"

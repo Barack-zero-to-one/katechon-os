@@ -503,6 +503,10 @@ def init_db():
             langue      TEXT        NOT NULL CHECK(langue IN ('fr','en')),
             modifie_le  TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )""",
+        # Liste de bouffage demandée à l'admin après la configuration (attente qui
+        # survit aux sessions de 300 s) et relance unique si elle ne vient pas.
+        "ALTER TABLE tontines ADD COLUMN IF NOT EXISTS liste_demandee_le TIMESTAMPTZ",
+        "ALTER TABLE tontines ADD COLUMN IF NOT EXISTS liste_relancee_le TIMESTAMPTZ",
     ]:
         try:
             c.execute("SAVEPOINT mig")

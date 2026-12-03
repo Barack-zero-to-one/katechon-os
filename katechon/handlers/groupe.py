@@ -121,6 +121,12 @@ def _envoyer_config_dm_admins(admins_list: list, group_id: str, nom_groupe: str,
             continue
         prenom = admin_name.split()[0] if admin_name else ""
         salut  = f" {prenom}" if prenom else ""
+        question = (f"Bonjour{salut} ! Je suis Katechon OS dans *{nom_groupe}*.\n\n"
+                    "Configurez votre tontine en *3 questions*.\n\n"
+                    "Question *1/3*\n\n"
+                    "Quel est le *montant de cotisation* ? (en FCFA)\n"
+                    "Exemple : *5000*\n\n"
+                    "_Katechon OS - BADF Ltd_")
         with _sessions_lock:
             if admin_wa in _sessions_config:
                 continue
@@ -129,17 +135,11 @@ def _envoyer_config_dm_admins(admins_list: list, group_id: str, nom_groupe: str,
                 "group_name": nom_groupe,
                 "etape":      "montant",
                 "data":       {"participants": participants or []},
+                "question":   question,
                 "ts":         time_module.time(),
             }
         try:
-            wa_prive(admin_wa,
-                f"Bonjour{salut} ! Je suis Katechon OS dans *{nom_groupe}*.\n\n"
-                "Configurez votre tontine en *3 questions*.\n\n"
-                "Question *1/3*\n\n"
-                "Quel est le *montant de cotisation* ? (en FCFA)\n"
-                "Exemple : *5000*\n\n"
-                "_Katechon OS - BADF Ltd_"
-            )
+            wa_prive(admin_wa, question)
             sent += 1
         except Exception:
             with _sessions_lock:
@@ -335,7 +335,67 @@ def _bot_ajoute_groupe(group_id: str, group_name: str, participants: list = []):
               f"Groupe:{group_id} Nom:{nom_groupe} Admins:{len(admins_list)} DMs envoyés")
 
 
+_LIBELLE_TYPE = {"Journaliere": "Journalière", "Hebdomadaire": "Hebdomadaire", "Mensuelle": "Mensuelle"}
+
+
+def _relecture_config(etape: str, data: dict) -> str:
+    if etape == "montant":
+        return f"Montant : *{data['montant']:,} FCFA*"
+    if etape == "type":
+        return f"Type : *{_LIBELLE_TYPE.get(data.get('type'), data.get('type'))}*"
+    if etape == "jour":
+        if data.get("type") == "Hebdomadaire":
+            return f"Jour : *{data.get('jour_semaine')}*"
+        return f"Jour : le *{data.get('jour_mois')}* de chaque mois"
+    return f"Tontine déjà en cours : *{'OUI' if data.get('deja_en_cours') else 'NON'}*"
+
+
 def traiter_config_tontine(wa: str, texte: str) -> Optional[str]:
+    """Chaque réponse valide de la configuration est relue (« C'est bien ça ? ») et ne
+    vaut qu'après OUI ; NON repose la question. Les étapes elles-mêmes sont inchangées
+    (_etape_config_tontine) ; le numéro de collecte a sa propre confirmation."""
+    import copy
+    wa_norm = normaliser_numero(wa)
+    sess = _sessions_config.get(wa_norm)
+    if not sess or not session_valide(_sessions_config, wa_norm):
+        return _etape_config_tontine(wa, texte)
+    attente = sess.get("a_confirmer")
+    if attente:
+        rep = texte.strip().upper()
+        if rep in ("OUI", "O", "YES", "Y"):
+            sess.pop("a_confirmer", None)
+            sess["etape"], sess["data"], sess["question"] = attente["etape"], attente["data"], attente["suite"]
+            return attente["suite"]
+        if rep in ("NON", "N", "NO"):
+            sess.pop("a_confirmer", None)
+            return "D'accord, corrigeons.\n\n" + sess.get("question", "")
+        return attente["relecture"]
+    etape = sess.get("etape")
+    if etape not in ("montant", "type", "jour", "en_cours"):
+        return _etape_config_tontine(wa, texte)
+    avant = copy.deepcopy(sess.get("data", {}))
+    rep = _etape_config_tontine(wa, texte)
+    if sess.get("etape") == etape or wa_norm not in _sessions_config:
+        return rep                                   # réponse invalide : l'étape repose sa question
+    relecture = (f"{_relecture_config(etape, sess.get('data', {}))}\n\n"
+                 "C'est bien ça ?\nRépondez *OUI* pour continuer, ou *NON* pour corriger.")
+    sess["a_confirmer"] = {"etape": sess["etape"], "data": sess.get("data", {}),
+                           "suite": rep, "relecture": relecture}
+    sess["etape"], sess["data"] = etape, avant
+    return relecture
+
+
+def demande_liste_passage(nom: str, telegram: bool) -> str:
+    """La demande de liste de bouffage envoyée à l'admin (et sa relance)."""
+    return (f"📋 *LISTE DE BOUFFAGE — {nom}*\n\n"
+            "Envoyez-moi maintenant l'ordre de bouffage, une ligne par passage :\n"
+            "*01- Prénom JJ/MM/AA*\n\n"
+        "Exemple :\n01- Awa 05/12/26\n02- Paul 06/12/26\n"
+            + ("\nChaque membre sera relié à sa place quand il s'inscrira avec le lien du groupe.\n"
+               if telegram else ""))
+
+
+def _etape_config_tontine(wa: str, texte: str) -> Optional[str]:
     """
     Flux de configuration nouvelle tontine via DM admin.
     Etapes : montant -> type -> numero collecte -> creation tontine
@@ -509,6 +569,8 @@ def traiter_config_tontine(wa: str, texte: str) -> Optional[str]:
             """, (group_name, type_t, montant, group_id,
                   data.get("jour_semaine", "Lundi"), data.get("jour_mois", 1)))
             tontine_id = cur.fetchone()[0]
+            q(conn, "UPDATE tontines SET liste_demandee_le=NOW(), liste_relancee_le=NULL WHERE id=%s",
+              (tontine_id,))
             q(conn, """
                 INSERT INTO admins_groupe (tontine_id, whatsapp, numero_collecte)
                 VALUES (%s,%s,%s)
@@ -583,11 +645,8 @@ def traiter_config_tontine(wa: str, texte: str) -> Optional[str]:
             f"Montant : *{montant:,} FCFA*\n"
             f"Collecte: *{num}*\n\n"
             f"{msg_statut}\n\n"
-            + ("Partagez le lien d'inscription publié dans le groupe : l'ordre de passage "
-               "se remplit au fil des inscriptions.\nPour le modifier : tapez *admin* puis *13*.\n"
-               if str(group_id).startswith("tg:") else
-               "Pour définir l'ordre de passage : tapez *admin* puis *13*.\n")
-            + "_Katechon OS - BADF Ltd_"
+            + "_Katechon OS - BADF Ltd_\n\n"
+            + demande_liste_passage(group_name, str(group_id).startswith("tg:"))
         )
 
     return None
