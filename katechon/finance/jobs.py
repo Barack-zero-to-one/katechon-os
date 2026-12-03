@@ -53,6 +53,7 @@ from katechon.finance.trust_graph import (_update_score_confiance, calculer_scor
 from katechon.messaging.messages import MSG_DISSUASION
 from katechon.core.langue import langue_ou_fr
 from katechon.messaging.i18n import t as _t
+from katechon.messaging.style import barre, carte_groupe, date_longue
 from katechon.messaging.whatsapp import (
     _wa_send_groupe,
     wa_admins_tontine,
@@ -814,11 +815,11 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
 
     # Annonce dans le groupe (sans montant — discrétion)
     if t.get("whatsapp_groupe") and not rattrapage:   # un rattrapage n'est pas le bouffage du jour
-        wa_groupe(t["whatsapp_groupe"],
-            f"🏆 *{t['nom']} — BOUFFAGE DU JOUR*\n\n"
-            f"Le bénéficiaire du jour a été notifié en message privé.\n"
-            f"Les cotisations continuent normalement.\n\n"
-            f"_Katechon OS — BADF Ltd_")
+        wa_groupe(t["whatsapp_groupe"], carte_groupe(
+            "🏆", "Bouffage du jour", t["nom"],
+            "Le bénéficiaire du jour a été prévenu en privé.\n"
+            "Les cotisations continuent normalement.",
+            quand=date_longue(datetime.now().date())))
 
     log.info(f"Bouffage déclenché : {passage['nom_complet']} — {t['nom']}")
     log_audit("BOUFFAGE_DECLENCHE",
@@ -834,7 +835,7 @@ def rappel_ouverture():
         """SELECT * FROM tontines
            WHERE statut='Active' AND heure_ouverture=%s""",
         (heure_now,))
-    now_str = datetime.now().strftime("%A %d %B %Y").capitalize()
+    quand = date_longue(datetime.now().date())   # en français, quelle que soit la langue du serveur
     for t in tontines:
         if not _est_jour_cotisation(t):
             continue
@@ -844,19 +845,13 @@ def rappel_ouverture():
                WHERE tontine_id=%s AND numero_collecte IS NOT NULL LIMIT 1""",
             (t["id"],))
         num_collecte = admin["numero_collecte"] if admin else "— demandez à votre admin"
-        wa_groupe(t["whatsapp_groupe"] or t["nom"],
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"🏦 *{t['nom']} — Katechon OS*\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-            f"*{now_str}*\n\n"
-            f"Les dépôts sont ouverts.\n\n"
-            f"📱 Effectuez votre virement de *{t['montant_place']:,} FCFA*\n"
-            f"   vers le numéro : *{num_collecte}*\n\n"
-            f"📸 Puis envoyez le *screenshot de confirmation* dans ce groupe.\n\n"
-            f"⏰ Heure limite : *{t['heure_limite']}*\n\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"_Katechon OS — BADF Ltd_"
-        )
+        wa_groupe(t["whatsapp_groupe"] or t["nom"], carte_groupe(
+            "🔓", "Dépôts ouverts", t["nom"],
+            f"💵 Mise : *{t['montant_place']:,} FCFA*\n"
+            f"📱 Numéro : *{num_collecte}*\n"
+            f"⏰ Limite : *{t['heure_limite']}*",
+            "📸 Après le virement, envoyez la capture d'écran ici.",
+            quand=quand))
     release_conn(conn)
 
 
@@ -880,18 +875,15 @@ def rappel_matin():
             "SELECT numero_collecte FROM admins_groupe WHERE tontine_id=%s AND numero_collecte IS NOT NULL LIMIT 1",
             (t["id"],))
         num_collecte = admin["numero_collecte"] if admin else "— demandez à votre admin"
-        wa_groupe(t["whatsapp_groupe"] or t["nom"],
-            f"☀️ *{t['nom']} — Rappel cotisation*\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-            f"N'oubliez pas votre cotisation de *{t['montant_place']:,} FCFA* !\n\n"
-            f"📱 Virez vers : *{num_collecte}*\n"
-            f"📸 Puis envoyez votre screenshot dans ce groupe.\n\n"
-            f"⏰ Heure limite : *{t['heure_limite']}*\n"
-            f"Passé ce délai : IRA *{int(t['montant_place']*IRA_CLIFF_PCT):,} FCFA* "
-            f"({int(IRA_CLIFF_PCT*100)}% de la mise) +{int(IRA_DAILY_PCT*100)}%/jour\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"_Katechon OS — BADF Ltd_"
-        )
+        wa_groupe(t["whatsapp_groupe"] or t["nom"], carte_groupe(
+            "☀️", "Rappel cotisation", t["nom"],
+            f"💵 Mise : *{t['montant_place']:,} FCFA*\n"
+            f"📱 Numéro : *{num_collecte}*\n"
+            f"⏰ Limite : *{t['heure_limite']}*",
+            "📸 Après le virement, envoyez la capture d'écran ici.",
+            f"⚠️ Après la limite : IRA *{int(t['montant_place']*IRA_CLIFF_PCT):,} FCFA* "
+            f"({int(IRA_CLIFF_PCT*100)}% de la mise), puis +{int(IRA_DAILY_PCT*100)}%/jour",
+            quand=date_longue(datetime.now().date())))
     release_conn(conn)
 
 
@@ -925,48 +917,41 @@ def rappel_non_cotisants():
         num_collecte = admin["numero_collecte"] if admin else "— demandez à votre admin"
 
         if not retards:
-            wa_groupe(t["whatsapp_groupe"] or t["nom"],
-                f"✅ *{t['nom']} — {now_str}*\n\n"
-                f"🏆 Félicitations ! Tous les membres ont cotisé.\n"
-                f"*{nb_actifs}/{nb_actifs}* — Groupe exemplaire !\n\n"
-                f"_Katechon OS — BADF Ltd_"
-            )
+            wa_groupe(t["whatsapp_groupe"] or t["nom"], carte_groupe(
+                "✅", "Tout le monde a cotisé", t["nom"],
+                f"🏆 *{nb_actifs}/{nb_actifs}* ont cotisé\n{barre(nb_actifs, nb_actifs)}",
+                "Groupe exemplaire, félicitations !",
+                quand=now_str))
         else:
             # Pression sociale graduée selon l'heure
             heure_actuelle = datetime.now().hour
             if heure_actuelle < 12:
-                ton = "rappel matinal"
+                ton = "Rappel du matin"
                 emoji_pression = "☀️"
                 phrase = "La journée commence — régularisez avant midi."
             elif heure_actuelle < 17:
-                ton = "rappel urgent"
+                ton = "Rappel urgent"
                 emoji_pression = "⚠️"
                 phrase = "Il vous reste quelques heures. Ne laissez pas tomber le groupe."
             else:
-                ton = "DERNIER RAPPEL"
+                ton = "Dernier rappel"
                 emoji_pression = "🚨"
                 phrase = "L'heure limite approche. Chaque minute de retard = pénalité IRA."
 
-            noms = "\n".join(
-                f"  {'🔴' if r['score_confiance'] < 40 else '🟡'} {r['nom_complet']}"
-                + (f" ⚠️ _{r['score_confiance']}pts_" if r['score_confiance'] < 40 else "")
-                for r in retards
-            )
+            # Le score de confiance est réservé aux admins : ni le chiffre ni une couleur
+            # qui le trahirait n'est montré au groupe.
+            noms = "\n".join(f"  ▫️ {r['nom_complet']}" for r in retards)
 
-            msg_rappel = (
-                f"{emoji_pression} *{t['nom']} — {ton.upper()} — {now_str}*\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                f"*{nb_ok}/{nb_actifs}* membres ont déjà cotisé. ✅\n\n"
-                f"⏳ *En attente de screenshot :*\n"
-                f"{noms}\n\n"
-                f"📱 Virez *{t['montant_place']:,} FCFA* → *{num_collecte}*\n"
-                f"📸 Envoyez le screenshot dans ce groupe.\n\n"
-                f"_{phrase}_\n\n"
-                f"⏰ Limite : *{t['heure_limite']}* | "
-                f"Retard → IRA *{int(IRA_CLIFF_PCT*100)}% de la mise* +{int(IRA_DAILY_PCT*100)}%/jour\n\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"_Katechon OS — BADF Ltd_"
-            )
+            msg_rappel = carte_groupe(
+                emoji_pression, ton, t["nom"],
+                f"✅ *{nb_ok}/{nb_actifs}* ont cotisé\n{barre(nb_ok, nb_actifs)}",
+                f"⏳ *En attente :*\n{noms}",
+                f"📱 *{t['montant_place']:,} FCFA* → *{num_collecte}*\n"
+                f"📸 Puis envoyez la capture d'écran ici.",
+                f"_{phrase}_\n"
+                f"⏰ Limite : *{t['heure_limite']}* · retard : IRA {int(IRA_CLIFF_PCT*100)}% de la mise, "
+                f"puis +{int(IRA_DAILY_PCT*100)}%/jour",
+                quand=now_str)
             wa_groupe(t["whatsapp_groupe"] or t["nom"], msg_rappel)
 
     release_conn(conn)
@@ -1047,14 +1032,12 @@ def verifier_suspensions_retard():
                         wa_prive(m["whatsapp"], _t("compte.suspendu_retard", langue_ou_fr(m["whatsapp"], conn),
                                                    nom=t["nom"], frais=FRAIS_REACTIV))
                         if t.get("whatsapp_groupe"):
-                            wa_groupe(t["whatsapp_groupe"],
-                                f"🔴 *{t['nom']} — SUSPENSION*\n\n"
-                                f"Le compte de *{m['nom_complet']}* a été suspendu "
-                                f"pour non-paiement (récidive).\n\n"
-                                f"Son accès est bloqué jusqu'à régularisation.\n"
-                                f"Le groupe ne sera pas pénalisé.\n\n"
-                                f"_Katechon OS — BADF Ltd_"
-                            )
+                            wa_groupe(t["whatsapp_groupe"], carte_groupe(
+                                "🔴", "Suspension", t["nom"],
+                                f"Le compte de *{m['nom_complet']}* est suspendu "
+                                f"pour non-paiement (récidive).",
+                                "Son accès est bloqué jusqu'à régularisation.\n"
+                                "Le groupe ne sera pas pénalisé."))
                         log_audit("SUSPENSION_AUTO_72H",
                                   f"{m['nom_complet']} — {t['nom']}", m["whatsapp"])
                 except Exception as _me:
@@ -1378,16 +1361,12 @@ def verifier_dettes_badf_impayees():
                         "SELECT nom, whatsapp_groupe FROM tontines WHERE id=%s", (tid,))
                     if tontine and tontine.get("whatsapp_groupe"):
                         # Message d'au revoir dans le groupe avant de partir
-                        _wa_send_groupe(tontine["whatsapp_groupe"],
-                            f"🔴 *BADF Ltd — SERVICE SUSPENDU*\n"
-                            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                            f"Katechon OS se retire de ce groupe.\n\n"
-                            f"*Motif :* Les frais de service BADF Ltd dus par "
-                            f"l\'administrateur de *{tontine['nom']}* n\'ont pas été "
-                            f"réglés dans le délai imparti.\n\n"
-                            f"Le service sera rétabli dès régularisation de la dette.\n\n"
-                            f"_KATECHON OS — BADF Ltd_"
-                        )
+                        _wa_send_groupe(tontine["whatsapp_groupe"], carte_groupe(
+                            "🔴", "Service suspendu", tontine["nom"],
+                            "Katechon OS se retire de ce groupe.",
+                            "*Motif :* les frais de service BADF Ltd dus par "
+                            "l'administrateur n'ont pas été réglés dans le délai imparti.",
+                            "Le service sera rétabli dès régularisation de la dette."))
                         time_module.sleep(3)
                         ok = wa_quitter_groupe(tontine["whatsapp_groupe"])
                         if ok:

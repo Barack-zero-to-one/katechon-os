@@ -37,6 +37,7 @@ from katechon.core.socle import (
 from katechon.messaging.whatsapp import wa_admins_tontine, wa_groupe, wa_owner, wa_prive, wa_quitter_groupe
 from katechon.core.langue import langue_ou_fr
 from katechon.messaging.i18n import t as _t
+from katechon.messaging.style import carte_groupe
 from katechon.finance.trust_graph import enregistrer_issue
 
 __all__ = ["cotisations_manquantes_du_cycle", "hash_screenshot", "screenshot_deja_utilise", "enregistrer_screenshot",
@@ -536,17 +537,19 @@ def confirmer_cotisation(conn, cotis_id: int, admin_wa: str) -> dict:
                     WHERE lp.tontine_id=%s AND lp.cycle=%s
                     ORDER BY lp.ordre
                 """, (tontine_full["id"], tontine_full["cycle_actuel"]))
-                lines = [
-                    f"🔄 *LISTE DE BOUFFAGE MISE À JOUR — {tontine_full['nom']}*\n"
-                    f"_(Reclassement retard — {soumis_local.strftime('%H:%M')} > {h_lim})_\n"
-                ]
+                lines = []
                 for p in passages:
                     s   = {"Paye": "✅", "En_attente": "⏳", "Notifie": "🔔",
                            "Intercepte": "🚫", "Cede": "🔄"}.get(p["statut"], "❓")
                     nom = p["nom_complet"] or p["nickname"] or "???"
-                    dt  = f"  📅 {p['date_bouffage']}" if p["date_bouffage"] else ""
-                    lines.append(f"{str(p['ordre']).zfill(2)}- {s} {nom}{dt}")
-                wa_groupe(tontine_full["whatsapp_groupe"], "\n".join(lines))
+                    dt  = f" · 📅 {p['date_bouffage']:%d/%m}" if p["date_bouffage"] else ""
+                    # « 01. » et non « 01 · » : sur Telegram, « N · » ferait un bouton de menu.
+                    lines.append(f"{str(p['ordre']).zfill(2)}. {s} {nom}{dt}")
+                liste_maj = carte_groupe(
+                    "🔄", "Liste de bouffage mise à jour", tontine_full["nom"],
+                    f"_Reclassement pour retard : {soumis_local.strftime('%H:%M')} après {h_lim}_",
+                    "\n".join(lines))
+                wa_groupe(tontine_full["whatsapp_groupe"], liste_maj)
 
             pos_log = (f"position {reclasse['position_avant']} → position {reclasse['position_apres']}"
                        if reclasse["ok"] else "position préservée (mulligan)")
@@ -1091,16 +1094,12 @@ def _verifier_fin_cycle(conn, tontine_id: int):
 
     # Annonce dans le groupe
     if tontine.get("whatsapp_groupe"):
-        wa_groupe(tontine["whatsapp_groupe"],
-            f"🎉 *CYCLE {nb_cycles} TERMINÉ — {tontine['nom']}*\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-            f"Félicitations à tous les *{nb_membres} membres* !\n\n"
-            f"Le cycle {nb_cycles} est officiellement clôturé.\n"
-            f"Tous les bouffages ont été effectués avec succès.\n\n"
-            f"Votre administrateur vous informera prochainement "
-            f"de la suite — nouveau cycle ou clôture définitive.\n\n"
-            f"_KATECHON OS — BADF Ltd_"
-        )
+        wa_groupe(tontine["whatsapp_groupe"], carte_groupe(
+            "🎉", f"Cycle {nb_cycles} terminé", tontine["nom"],
+            f"Félicitations aux *{nb_membres} membres* !\n"
+            f"Tous les bouffages du cycle {nb_cycles} ont été effectués.",
+            "Votre administrateur annoncera bientôt la suite : "
+            "nouveau cycle ou clôture définitive."))
 
     # Rapport de ponctualité + ordre PROPOSÉ (bot propose, admin dispose).
     try:
@@ -1304,17 +1303,13 @@ def demarrer_nouveau_cycle(tontine_id: int, admin_wa: str) -> str:
 
         # Annonce dans le groupe
         if tontine.get("whatsapp_groupe"):
-            wa_groupe(tontine["whatsapp_groupe"],
-                f"🚀 *CYCLE {nouveau_cycle} LANCÉ — {tontine['nom']}*\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                f"Le cycle {nouveau_cycle} démarre maintenant !\n\n"
+            wa_groupe(tontine["whatsapp_groupe"], carte_groupe(
+                "🚀", f"Cycle {nouveau_cycle} lancé", tontine["nom"],
                 f"👥 *{nb_membres} membres* repartent pour un nouveau cycle.\n"
-                f"🏅 *{nb_promus} membre(s) parfait(s)* (zéro retard) promus en tête "
-                f"de la liste de bouffage — la ponctualité paie.\n\n"
-                f"Les cotisations reprennent normalement.\n"
-                f"Envoyez vos screenshots dans ce groupe après chaque virement.\n\n"
-                f"_KATECHON OS — BADF Ltd_"
-            )
+                f"🏅 *{nb_promus} membre(s) parfait(s)* (zéro retard) passent en tête "
+                f"de la liste de bouffage : la ponctualité paie.",
+                "Les cotisations reprennent normalement.\n"
+                "📸 Après chaque virement, envoyez la capture d'écran ici."))
 
         release_conn(conn)
         return (
@@ -1345,14 +1340,12 @@ def cloturer_tontine(tontine_id: int, admin_wa: str) -> str:
         conn.commit()
 
         if tontine.get("whatsapp_groupe"):
-            wa_groupe(tontine["whatsapp_groupe"],
-                f"🏁 *TONTINE CLÔTURÉE — {tontine['nom']}*\n\n"
-                f"Cette tontine est officiellement terminée.\n"
-                f"Merci à tous les membres pour leur sérieux et leur confiance.\n\n"
-                f"Katechon OS se retire de ce groupe.\n"
-                f"À bientôt sur le réseau BADF Ltd 🤝\n\n"
-                f"_KATECHON OS — BADF Ltd_"
-            )
+            wa_groupe(tontine["whatsapp_groupe"], carte_groupe(
+                "🏁", "Tontine clôturée", tontine["nom"],
+                "Cette tontine est officiellement terminée.\n"
+                "Merci à tous les membres pour leur sérieux et leur confiance.",
+                "Katechon OS se retire de ce groupe.\n"
+                "À bientôt sur le réseau BADF Ltd 🤝"))
             import time as _t; _t.sleep(3)
             wa_quitter_groupe(tontine["whatsapp_groupe"])
 
