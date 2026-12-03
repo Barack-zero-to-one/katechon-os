@@ -198,6 +198,36 @@ def _passer_a_cotisation_suivante(sess: dict, tid: int, tnom: str, msg_resultat:
     )
 
 
+# Saisies de l'admin relues et confirmées (OUI) avant d'être appliquées.
+# Les choix de menu, les étapes déjà en OUI/NON et la consultation (histo_wa) n'y sont pas.
+_ETAPES_SAISIE_NUMERO = frozenset({
+    "susp_wa", "react_wa", "pause_wa", "echel_wa", "cession_wa", "cession_cessionnaire",
+    "exoner_wa", "exclus_wa", "saisie_caution_wa", "modif_ordre_wa", "ajout_mbr_wa",
+})
+_ETAPES_SAISIE_VALEUR = frozenset({
+    "modif_ordre_nouv", "saisie_heure", "pause_date", "ordre_init_saisie", "echel_config",
+    "exoner_type", "susp_raison", "exclus_raison", "ajout_mbr_nom", "forcer_cashout_num",
+})
+_REPONSES_OUI = ("OUI", "O", "YES", "Y")
+_REPONSES_NON = ("NON", "N", "NO")
+_CONSIGNE_OUI_NON = "Répondez *OUI* pour continuer, ou *NON* pour corriger."
+
+
+def _relecture_saisie(etape: str, texte: str):
+    """Relecture d'une saisie de l'admin, ou None si l'étape n'en demande pas.
+
+    Un numéro inutilisable n'est pas relu : l'étape renvoie son erreur habituelle.
+    """
+    if etape in _ETAPES_SAISIE_NUMERO:
+        num = normaliser_numero(texte) or ""
+        if not (re.fullmatch(r"tg:-?\d+", num) or (num and not num.startswith("tg:") and len(num) >= 12)):
+            return None
+        return f"Numéro : *{num}*\n\nÊtes-vous sûr que c'est ce numéro ?\n{_CONSIGNE_OUI_NON}"
+    if etape in _ETAPES_SAISIE_VALEUR:
+        return f"Vous avez saisi : *{texte}*\n\nC'est bien ça ?\n{_CONSIGNE_OUI_NON}"
+    return None
+
+
 def traiter_menu_admin(wa: str, texte: str) -> str:
     wa    = normaliser_numero(wa)
     texte = texte.strip()
@@ -327,6 +357,28 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     sess        = _sessions_admin[wa]
     tid         = sess.get("tontine_id")
     tnom        = sess.get("tontine_nom", "")
+
+    # ══ CONFIRMATION DES SAISIES — rien n'est appliqué avant OUI ═══════════
+    # 0 (annuler) passe toujours sans confirmation et oublie la saisie en attente.
+    etape_saisie = sess.get("etape")
+    attente      = sess.get("saisie_a_confirmer")
+    if attente and (attente.get("etape") != etape_saisie or texte == "0"):
+        sess.pop("saisie_a_confirmer", None)
+        attente = None
+    if attente:
+        reponse = texte.upper()
+        if reponse in _REPONSES_OUI:
+            texte = sess.pop("saisie_a_confirmer")["texte"]
+        elif reponse in _REPONSES_NON:
+            sess.pop("saisie_a_confirmer", None)
+            return "D'accord, saisissez à nouveau :"
+        else:
+            return attente["relecture"]
+    elif texte != "0":
+        relecture = _relecture_saisie(etape_saisie, texte)
+        if relecture:
+            sess["saisie_a_confirmer"] = {"etape": etape_saisie, "texte": texte, "relecture": relecture}
+            return relecture
 
     # ══ SESSION ATTENTE LISTE — interceptée avant le menu principal ════════
     if sess.get("etape") == "attente_liste":
