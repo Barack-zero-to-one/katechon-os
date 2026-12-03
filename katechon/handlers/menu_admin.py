@@ -1197,8 +1197,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         return (
             f"👤 *{m['nom_complet']}*\n\n"
             f"Que voulez-vous exonérer ?\n"
-            f"A. Pénalité IRA\n"
-            f"B. Pénalité retard\n"
+            f"A. Pénalités IRA de cette tontine\n"
+            f"B. Compteur de retards (sursis 72 h)\n"
             f"C. Les deux"
         )
 
@@ -1214,11 +1214,16 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         if t in ("A", "C"):
             # Seules les dettes IRA de CETTE tontine : celles d'un autre groupe
             # reviennent à ses membres ponctuels et ne relèvent pas de cet admin.
-            q(conn, """UPDATE dettes_ira SET statut='Prelevee', prelevee_le=NOW()
+            # 'Exoneree', jamais 'Prelevee' : une dette effacée n'est pas de l'argent
+            # encaissé, la cagnotte des membres ponctuels ne doit pas la compter.
+            q(conn, """UPDATE dettes_ira SET statut='Exoneree'
                        WHERE membre_id=%s AND tontine_id=%s AND statut='Due'""",
               (d["cas_mbr_id"], tid))
         if t in ("B", "C"):
-            q(conn, "UPDATE membres SET solde_dette=0 WHERE id=%s", (d["cas_mbr_id"],))
+            # Le compteur de retards de CETTE tontine (sursis avant suspension 72 h) ;
+            # le solde global du membre, partagé par tout le réseau, n'est pas touché.
+            q(conn, "UPDATE adhesions SET nb_avertissements_retard=0 WHERE membre_id=%s AND tontine_id=%s",
+              (d["cas_mbr_id"], tid))
         q(conn, """INSERT INTO cas_difficiles
                    (membre_id, tontine_id, type_cas, details, admin_id)
                    VALUES (%s,%s,'Exoneration',%s,%s)""",
@@ -1449,32 +1454,41 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         except ValueError:
             return "❌ Format invalide. Entrez des numéros séparés par des virgules."
         conn = get_conn()
-        a_regler = bouffage_a_regler(conn, tid, verrouiller=True)
-        if a_regler:
+        try:
+            # Premier statement : le verrou d'ordre de la tontine (rien ne bouge pendant
+            # la reconstruction). Sans ON CONFLICT, que PostgreSQL refuse sur la
+            # contrainte DEFERRABLE (tontine, cycle, ordre) : les places sont libres
+            # par construction, juste après les tours déjà payés.
+            verrou_ordre_tontine(conn, tid)
+            a_regler = bouffage_a_regler(conn, tid, verrouiller=True)
+            if a_regler:
+                conn.rollback()
+                sess["etape"] = "menu"
+                return msg_bouffage_a_regler(a_regler)
+            cycle = fetchone(conn,
+                "SELECT cycle_actuel FROM tontines WHERE id=%s", (tid,))["cycle_actuel"]
+            # Réinitialiser les tours en attente et les recréer dans le bon ordre
+            q(conn, """DELETE FROM liste_passage
+                       WHERE tontine_id=%s AND cycle=%s AND statut='En_attente'""",
+              (tid, cycle))
+            ordre = fetchone(conn, """SELECT COALESCE(MAX(ordre), 0) m FROM liste_passage
+                                      WHERE tontine_id=%s AND cycle=%s""", (tid, cycle))["m"]
+            for position in positions:
+                membre = membres[position - 1]
+                # Autant de tours consécutifs que de places pour ce membre
+                nb_places = fetchone(conn,
+                    "SELECT nombre_places FROM adhesions WHERE membre_id=%s AND tontine_id=%s",
+                    (membre["id"], tid))
+                for _ in range(nb_places["nombre_places"] if nb_places else 1):
+                    ordre += 1
+                    q(conn, """INSERT INTO liste_passage (tontine_id, membre_id, cycle, ordre)
+                               VALUES (%s,%s,%s,%s)""", (tid, membre["id"], cycle, ordre))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
             release_conn(conn)
-            sess["etape"] = "menu"
-            return msg_bouffage_a_regler(a_regler)
-        cycle = fetchone(conn,
-            "SELECT cycle_actuel FROM tontines WHERE id=%s", (tid,))["cycle_actuel"]
-        # Réinitialiser la liste de passage et recréer dans le bon ordre
-        q(conn, """DELETE FROM liste_passage
-                   WHERE tontine_id=%s AND cycle=%s AND statut='En_attente'""",
-          (tid, cycle))
-        for nouveau_ordre, position in enumerate(positions, start=1):
-            membre = membres[position - 1]
-            # Créer autant de lignes que de places pour ce membre
-            nb_places = fetchone(conn,
-                "SELECT nombre_places FROM adhesions WHERE membre_id=%s AND tontine_id=%s",
-                (membre["id"], tid))
-            places = nb_places["nombre_places"] if nb_places else 1
-            for p in range(places):
-                q(conn, """INSERT INTO liste_passage
-                           (tontine_id, membre_id, cycle, ordre)
-                           VALUES (%s,%s,%s,%s)
-                           ON CONFLICT DO NOTHING""",
-                  (tid, membre["id"], cycle, nouveau_ordre + p))
-        conn.commit()
-        release_conn(conn)
         log_audit("ORDRE_INITIAL", f"Tontine {tnom} reordonné par {wa}")
         # Construire le récap
         recap = "\n".join(
