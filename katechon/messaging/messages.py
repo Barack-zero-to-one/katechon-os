@@ -70,7 +70,9 @@ def msg_intro_groupe(nom_tontine: str, montant: int,
     """
     Génère le message d'introduction personnalisé pour chaque groupe.
     Appelé quand le bot est ajouté au groupe, ou manuellement par un admin.
+    L'IRA est écrite à partir du barème réel (ira_engine) : jamais une ancienne règle.
     """
+    from katechon.finance import ira_engine as ira
     return (
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         f"🏛️ *KATECHON OS — BADF Ltd*\n"
@@ -109,9 +111,11 @@ def msg_intro_groupe(nom_tontine: str, montant: int,
         f"Ce mécanisme a été conçu pour neutraliser le schéma classique du fraudeur : "
         f"percevoir sa cagnotte, puis cesser de cotiser. "
         f"La caution rend ce comportement *financièrement négatif avant même qu'il soit tenté*.\n\n"
-        f"*II — Pénalité de retard (IRA) : {150:,} FCFA/jour*\n"
-        f"Déclenchée automatiquement après *{heure_limite}*. "
-        f"Cumulée chaque jour et déduite intégralement de votre bouffage.\n\n"
+        f"*II — Pénalité de retard (IRA)*\n"
+        f"Déclenchée automatiquement après *{heure_limite}* et {ira.IRA_GRACE_MIN} min de tolérance : "
+        f"{round(ira.IRA_CLIFF_PCT * 100)}% de la mise (minimum {ira.IRA_FLOOR} FCFA), "
+        f"puis +{round(ira.IRA_DAILY_PCT * 100)}%/jour, plafond {round(ira.IRA_CAP_PCT * 100)}% de la mise. "
+        f"Déduite intégralement de votre bouffage.\n\n"
         f"─────────────────────────────────────────────\n"
         f"📌 *ARTICLE 3 — SANCTIONS*\n"
         f"─────────────────────────────────────────────\n\n"
@@ -158,7 +162,7 @@ def msg_dm_admin_bienvenue(nom_tontine: str) -> str:
         f"▪ Surveillance de tout comportement frauduleux\n"
         f"▪ Alerte immédiate si un faux admin est détecté dans votre groupe\n\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"👤 *VOS 3 TÂCHES EN TANT QU'ADMIN*\n"
+        f"👤 *VOS 2 TÂCHES EN TANT QU'ADMIN*\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
         f"*1️⃣ Confirmer les cotisations*\n"
         f"Quand un membre envoie son screenshot, je vous notifie.\n"
