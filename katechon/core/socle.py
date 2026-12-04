@@ -351,11 +351,11 @@ def normaliser_numero(numero: str) -> str:
     """
     Normalise un numéro WhatsApp au format +237XXXXXXXXX.
     Gère tous les formats envoyés par Meta :
-      - Format Meta : 237690123456 → +237690123456
-      - Device suffix: 237690123456:12@s.whatsapp.net → +237690123456
-      - Préfixe 00   : 00237690123456               → +237690123456
-      - Court 9 ch.  : 690123456                    → +237690123456
-      - Déjà bon     : +237690123456                → +237690123456
+      - Format Meta : 2376XXXXXXXX → +2376XXXXXXXX
+      - Device suffix: 2376XXXXXXXX:12@s.whatsapp.net → +2376XXXXXXXX
+      - Préfixe 00   : 002376XXXXXXXX               → +2376XXXXXXXX
+      - Court 9 ch.  : 6XXXXXXXX                    → +2376XXXXXXXX
+      - Déjà bon     : +2376XXXXXXXX                → +2376XXXXXXXX
     """
     if not numero:
         return numero
@@ -394,7 +394,7 @@ def valider_numero_cameroun(numero: str) -> bool:
 
 
 def lire_numero_momo(texte: str):
-    """(numéro, opérateur) d'un texte comme « MTN +237690123456 », ou None.
+    """(numéro, opérateur) d'un texte comme « MTN 6XXXXXXXX », ou None.
     L'opérateur est obligatoire : c'est lui qui dit à l'admin sur quel réseau virer."""
     m = re.search(r"(\+?237[26789]\d{8}|\b[26789]\d{8}\b)", texte or "")
     tu = (texte or "").upper()

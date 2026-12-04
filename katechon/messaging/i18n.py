@@ -40,14 +40,14 @@ _NUMERO_FR = (
     "C'est le numéro qui recevra votre bouffage. Sans lui, vous ne pouvez pas "
     "entrer dans le calendrier.\n\n"
     "Envoyez l'opérateur et le numéro, par exemple :\n"
-    "• *MTN +237690123456*\n• *ORANGE +237699123456*"
+    "• *MTN 6XXXXXXXX*\n• *ORANGE 6XXXXXXXX*"
 )
 _NUMERO_EN = (
     "📱 *Last step: your Mobile Money number*\n\n"
     "This is the number that will receive your payout. Without it, you cannot "
     "join the schedule.\n\n"
     "Send the operator and the number, for example:\n"
-    "• *MTN +237690123456*\n• *ORANGE +237699123456*"
+    "• *MTN 6XXXXXXXX*\n• *ORANGE 6XXXXXXXX*"
 )
 
 _FR = {
@@ -174,10 +174,10 @@ _FR = {
     "membre.tg_momo_intro": (
         "📱 *Numéro Mobile Money de retrait*\n"
         "Votre compte est lié à Telegram : ce numéro est celui qui reçoit votre bouffage.\n\n"
-        "Envoyez l'opérateur et le numéro, par exemple *MTN +237690123456*.\n"
+        "Envoyez l'opérateur et le numéro, par exemple *MTN 6XXXXXXXX*.\n"
         "Tapez *0* pour annuler."
     ),
-    "membre.momo_illisible": ("❌ Numéro ou opérateur non reconnu. Exemple : *MTN +237690123456*\n"
+    "membre.momo_illisible": ("❌ Numéro ou opérateur non reconnu. Exemple : *MTN 6XXXXXXXX*\n"
                               "Tapez *0* pour annuler."),
     "membre.tg_momo_confirm": ("Votre bouffage sera versé sur *{numero}* ({operateur} Money).\n\n"
                                "Êtes-vous sûr que c'est ce numéro ?\n"
@@ -192,7 +192,7 @@ _FR = {
         "Format : +237XXXXXXXXX\n\n"
         "Tapez *0* pour annuler."
     ),
-    "membre.chgnum_invalide": "❌ Numéro camerounais invalide.\nFormat : *+237690123456*",
+    "membre.chgnum_invalide": "❌ Numéro camerounais invalide.\nFormat : *+2376XXXXXXXX*",
     "membre.chgnum_meme": "❌ C'est déjà votre numéro actuel.",
     "membre.chgnum_banni": "❌ Compte banni — changement de numéro impossible.",
     "membre.chgnum_doublon": "❌ Ce numéro est déjà utilisé par un autre membre.",
@@ -404,10 +404,10 @@ _EN = {
     "membre.tg_momo_intro": (
         "📱 *Mobile Money payout number*\n"
         "Your account is linked to Telegram: this is the number that receives your payout.\n\n"
-        "Send the operator and the number, for example *MTN +237690123456*.\n"
+        "Send the operator and the number, for example *MTN 6XXXXXXXX*.\n"
         "Type *0* to cancel."
     ),
-    "membre.momo_illisible": ("❌ Number or operator not recognised. Example: *MTN +237690123456*\n"
+    "membre.momo_illisible": ("❌ Number or operator not recognised. Example: *MTN 6XXXXXXXX*\n"
                               "Type *0* to cancel."),
     "membre.tg_momo_confirm": ("Your payout will be sent to *{numero}* ({operateur} Money).\n\n"
                                "Are you sure this is the right number?\n"
@@ -422,7 +422,7 @@ _EN = {
         "Format: +237XXXXXXXXX\n\n"
         "Type *0* to cancel."
     ),
-    "membre.chgnum_invalide": "❌ Invalid Cameroonian number.\nFormat: *+237690123456*",
+    "membre.chgnum_invalide": "❌ Invalid Cameroonian number.\nFormat: *+2376XXXXXXXX*",
     "membre.chgnum_meme": "❌ This is already your current number.",
     "membre.chgnum_banni": "❌ Banned account — number change not possible.",
     "membre.chgnum_doublon": "❌ This number is already used by another member.",

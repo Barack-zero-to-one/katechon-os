@@ -513,7 +513,7 @@ def _etape_config_tontine(wa: str, texte: str) -> Optional[str]:
         return (
             "Votre *numéro de collecte* MTN/Orange Money ?\n"
             "(Le numéro où les membres virent l'argent)\n\n"
-            "Format : *+237690123456*"
+            "Format : *+2376XXXXXXXX*"
         )
 
     if etape in ("collecte", "collecte_ok"):
@@ -525,14 +525,14 @@ def _etape_config_tontine(wa: str, texte: str) -> Optional[str]:
             num = data["collecte"]
         elif etape == "collecte_ok" and rep in ("NON", "N", "NO"):
             sess["etape"] = "collecte"
-            return "D'accord. Envoyez le bon numéro de collecte.\nFormat : *+237690123456*"
+            return "D'accord. Envoyez le bon numéro de collecte.\nFormat : *+2376XXXXXXXX*"
         else:
             num = normaliser_numero(texte)
             if not num or len(num) < 12 or num.startswith("tg:"):   # un id Telegram n'est pas un numéro MoMo
                 if etape == "collecte_ok":
                     num = None
                 else:
-                    return "Numero invalide. Format : *+237690123456*"
+                    return "Numero invalide. Format : *+2376XXXXXXXX*"
             if num:
                 data["collecte"] = num
             sess["etape"], sess["data"] = "collecte_ok", data

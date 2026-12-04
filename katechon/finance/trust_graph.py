@@ -1374,7 +1374,7 @@ def commande_admin_cas_resolu(wa_admin: str, args_texte: str) -> str:
     decision = mots[pos].lower()
     nom = " ".join(mots[:pos])
     nom_tontine = " ".join(mots[pos + 1:])
-    # Un numéro saisi sans indicatif (699123456) retrouve +237699123456.
+    # Un numéro saisi sans indicatif (6XXXXXXXX) retrouve +2376XXXXXXXX.
     chiffres = "".join(ch for ch in nom if ch.isdigit())
     if len(chiffres) < 8 or len(chiffres) < len(nom.replace(" ", "").lstrip("+")):
         chiffres = ""
