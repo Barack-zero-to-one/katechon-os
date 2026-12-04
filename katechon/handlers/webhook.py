@@ -586,6 +586,19 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                                 (membre["id"], img_hash)):
             log.info(f"Reçu repris déjà enregistré : membre {membre['id']}")
             return "deja_enregistre"
+        # Son propre reçu, encore en attente ou validé aujourd'hui, renvoyé (le bot n'a pas
+        # répondu, l'admin a demandé de renvoyer) : une réponse claire, jamais une fraude.
+        propre = fetchone(conn, """SELECT statut, montant_declare,
+                                          date_soumission::date = CURRENT_DATE AS du_jour
+                                   FROM cotisations_manuelles
+                                   WHERE membre_id=%s AND screenshot_hash=%s
+                                   ORDER BY id DESC LIMIT 1""", (membre["id"], img_hash))
+        if propre and (propre["statut"] == "En_attente" or (propre["statut"] == "Confirme" and propre["du_jour"])):
+            log_audit("RECU_RENVOYE",
+                      f"Membre:{membre['id']} Hash:{img_hash[:16]} ({propre['statut']}) — renvoi de son propre reçu", wa)
+            cle = "recu.deja_recu" if propre["statut"] == "En_attente" else "recu.deja_valide"
+            wa_prive(wa, _t(cle, langue_ou_fr(wa, conn), montant=propre["montant_declare"] or 0))
+            return
         if screenshot_deja_utilise(conn, img_hash):
             log_audit("SCREENSHOT_RECYCLE",
                       f"Membre:{membre['id']} Hash:{img_hash[:16]}", wa)
