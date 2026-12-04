@@ -57,11 +57,31 @@ def _appel(methode, corps, delai=15):
     return requests.post(url, json=corps, timeout=delai)
 
 
-def _vers_html(texte: str) -> str:
-    t = html.escape(texte, quote=False)
+def _html_simple(texte: str) -> str:
+    """Gras *x*, italique _x_ et code `x` d'un texte sans bloc ```. Le code est mis
+    de côté avant le gras et l'italique : il ne reçoit jamais de balise."""
+    codes = []
+
+    def _garder(m):
+        codes.append(m.group(1))
+        return f"\x00{len(codes) - 1}\x00"
+
+    t = re.sub(r"`([^`\n]+)`", _garder, texte.replace("\x00", ""))
+    t = html.escape(t, quote=False)
     t = re.sub(r"\*([^*\n]+)\*", r"<b>\1</b>", t)
     t = re.sub(r"(?<![\w])_([^_\n]+)_(?![\w])", r"<i>\1</i>", t)
-    return t
+    return re.sub(r"\x00([0-9]+)\x00",
+                  lambda m: f"<code>{html.escape(codes[int(m.group(1))], quote=False)}</code>", t)
+
+
+def _vers_html(texte: str) -> str:
+    """Markdown du bot vers le HTML de Telegram. Un bloc ``` … ``` devient <pre>,
+    échappé, sans gras ni italique ; une fence non fermée reste du texte simple."""
+    morceaux = texte.split("```")
+    if len(morceaux) % 2 == 0:
+        return _html_simple(texte)
+    return "".join(f"<pre>{html.escape(m.strip(chr(10)), quote=False)}</pre>" if i % 2 else _html_simple(m)
+                   for i, m in enumerate(morceaux))
 
 
 # ── Boutons inline ───────────────────────────────────────────────────────────
