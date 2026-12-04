@@ -118,7 +118,7 @@ FR_MEMBRE = {
                             "  ⏱ Vous avez *2 heures* pour répondre.\n\n"),
     "bouf.pied": f"{_S33}\n_Réf. COBAC R-2019/01 — KATECHON OS_",
     "bouf.format": ("❌ Format non reconnu.\nPrécisez l'opérateur, exemples :\n"
-                    "• *MTN +237690123456*\n• *ORANGE +237699123456*"),
+                    "• *MTN 6XXXXXXXX*\n• *ORANGE 6XXXXXXXX*"),
     "bouf.deja_traite": "ℹ️ Ce bouffage a déjà été traité.",
     "bouf.erreur": "❌ Erreur technique. Réessayez ou contactez votre admin.",
     "bouf.numero_ok": ("✅ Numéro enregistré : *{numero}*\n\n"
@@ -342,7 +342,7 @@ EN_MEMBRE = {
                             "    *ORANGE +237699XXXXXX*\n\n"
                             "  ⏱ You have *2 hours* to reply.\n\n"),
     "bouf.format": ("❌ Format not recognised.\nSpecify the operator, for example:\n"
-                    "• *MTN +237690123456*\n• *ORANGE +237699123456*"),
+                    "• *MTN 6XXXXXXXX*\n• *ORANGE 6XXXXXXXX*"),
     "bouf.deja_traite": "ℹ️ This payout has already been processed.",
     "bouf.erreur": "❌ Technical error. Try again or contact your admin.",
     "bouf.numero_ok": ("✅ Number saved: *{numero}*\n\n"

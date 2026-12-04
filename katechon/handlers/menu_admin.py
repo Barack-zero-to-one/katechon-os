@@ -776,7 +776,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         if not operateur or not numero:
             return (
                 "❌ Format non reconnu.\nExemples :\n"
-                "• *MTN +237690123456*\n• *ORANGE +237699123456*"
+                "• *MTN 6XXXXXXXX*\n• *ORANGE 6XXXXXXXX*"
             )
 
         expire = sess["data"].get("cashout_expire", {})
@@ -2173,7 +2173,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     if texte.upper().startswith("KICK ") and sess["etape"] == "menu":
         parts    = texte.strip().split(None, 2)
         if len(parts) < 2:
-            return "❌ Format : *KICK +237690123456* ou *KICK +237690123456 raison*"
+            return "❌ Format : *KICK +2376XXXXXXXX* ou *KICK +2376XXXXXXXX raison*"
         num      = normaliser_numero(parts[1])
         raison   = parts[2] if len(parts) > 2 else "Retiré par l'admin"
         conn     = get_conn()
