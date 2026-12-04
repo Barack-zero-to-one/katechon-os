@@ -23,6 +23,7 @@ from katechon.core.health import healed
 from katechon.handlers.langue import MOTS_LANG, traiter_langue_groupe
 from katechon.messaging.messages import MSG_INTRO_GROUPE, msg_dm_admin_bienvenue, msg_intro_groupe, msg_kyc_groupe
 from katechon.messaging.style import barre, carte_groupe
+from katechon.finance.paiement import couvert_par_avance
 from katechon.core.socle import (FRAIS_FMP, IRA_CAP_PCT, IRA_CLIFF_PCT, IRA_DAILY_PCT, IRA_GRACE_MIN,
                                  est_admin, est_owner, normaliser_numero)
 from katechon.messaging.whatsapp import (
@@ -698,11 +699,14 @@ def _groupe_liste_cotisations(wa_admin: str, group_id: str) -> str:
         ORDER BY m.nom_complet
     """, (tid, today))
 
+    ids_ok      = {c["membre_id"] for c in cotis_ok}
+    # Sans paiement aujourd'hui mais couvert par une avance : pas en retard.
+    ids_avance  = {m["id"] for m in membres if m["id"] not in ids_ok
+                   and couvert_par_avance(conn, tontine, m["id"], m.get("nombre_places") or 1)}
     release_conn(conn)
 
-    ids_ok      = {c["membre_id"] for c in cotis_ok}
-    ont_paye    = [m for m in membres if m["id"] in ids_ok]
-    nont_pas    = [m for m in membres if m["id"] not in ids_ok]
+    ont_paye    = [m for m in membres if m["id"] in ids_ok or m["id"] in ids_avance]
+    nont_pas    = [m for m in membres if m["id"] not in ids_ok and m["id"] not in ids_avance]
 
     nb_total    = len(membres)
     nb_ok       = len(ont_paye)
@@ -717,6 +721,9 @@ def _groupe_liste_cotisations(wa_admin: str, group_id: str) -> str:
     if ont_paye:
         lignes.append("✅ *Ont cotisé*")
         for m in ont_paye:
+            if m["id"] in ids_avance:
+                lignes.append(f"  @{m['nom_complet']} · (avance)")
+                continue
             c      = next((x for x in cotis_ok if x["membre_id"] == m["id"]), None)
             mont   = c["montant_declare"] if c and c["montant_declare"] else montant
             fmp_m  = int(mont * fmp_pct)
@@ -885,7 +892,7 @@ def _groupe_rappel_manuel(wa_admin: str, group_id: str) -> str:
     tid   = tontine["id"]
 
     membres = fetchall(conn, """
-        SELECT m.id, m.nom_complet
+        SELECT m.id, m.nom_complet, a.nombre_places
         FROM membres m
         JOIN adhesions a ON a.membre_id = m.id
         WHERE a.tontine_id=%s AND a.statut='Actif'
@@ -897,9 +904,10 @@ def _groupe_rappel_manuel(wa_admin: str, group_id: str) -> str:
           AND date_confirmation::date=%s
     """, (tid, today))}
 
+    # Une avance qui couvre aujourd'hui vaut un paiement du jour : jamais relancé.
+    retards = [m for m in membres if m["id"] not in ids_ok
+               and not couvert_par_avance(conn, tontine, m["id"], m.get("nombre_places") or 1)]
     release_conn(conn)
-
-    retards = [m for m in membres if m["id"] not in ids_ok]
     if not retards:
         return carte_groupe("✅", "Tout le monde a cotisé", tontine["nom"],
                             "Tous les membres ont cotisé aujourd'hui ! 🎉")

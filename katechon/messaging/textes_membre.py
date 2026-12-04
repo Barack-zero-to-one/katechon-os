@@ -37,6 +37,7 @@ FR_MEMBRE = {
                     "Votre reçu a été reçu mais n'a pas pu être enregistré.\n"
                     f"Contactez votre admin.\n\n{_PRO}"),
     "recu.places": "\n📋 *{nb} places* × {mise:,} FCFA = *{total:,} FCFA*",
+    "recu.avance": "\n📅 *{n} périodes* payées d'un coup.",
     "recu.enregistre": ("📸 *Reçu enregistré — {nom}*\n\n"
                         "Bonjour *{membre}*,{places}\n\n"
                         "Votre reçu de *{montant:,} FCFA* a été transmis à votre admin.\n\n"
@@ -262,6 +263,7 @@ EN_MEMBRE = {
                     "Your receipt arrived but could not be recorded.\n"
                     f"Contact your admin.\n\n{_PRO_EN}"),
     "recu.places": "\n📋 *{nb} seats* × {mise:,} FCFA = *{total:,} FCFA*",
+    "recu.avance": "\n📅 *{n} periods* paid at once.",
     "recu.enregistre": ("📸 *Receipt recorded — {nom}*\n\n"
                         "Hello *{membre}*,{places}\n\n"
                         "Your receipt of *{montant:,} FCFA* has been sent to your admin.\n\n"

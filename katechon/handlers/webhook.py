@@ -41,6 +41,7 @@ from katechon.handlers.owner import traiter_menu_owner
 from katechon.finance.paiement import (
     _reclasser_en_dernier,
     enregistrer_cotisation_manuelle,
+    est_avance,
     hash_screenshot,
     reference_deja_utilisee,
     screenshot_deja_utilise,
@@ -632,6 +633,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
         # Calcul du montant attendu selon les places
         nb_places       = adhesion["nombre_places"] or 1
         montant_attendu = adhesion["montant_place"] * nb_places
+        periodes        = 1          # > 1 : avance lue sur le reçu (multiple exact de la mise)
 
         # Signal SOUPLE near-dup (dHash) → alerte admin, jamais un blocage auto
         # (deux reçus MoMo distincts partagent le même template).
@@ -687,7 +689,12 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                 return
 
             # Vérification montant : comparaison avec montant attendu
-            if montant_lu and montant_attendu:
+            if montant_lu and montant_attendu and est_avance(montant_lu, montant_attendu) \
+                    and montant_lu > montant_attendu:
+                # Multiple exact de la mise : une avance de plusieurs périodes (menu
+                # « Payer d'avance »), enregistrée entière, jamais une fraude.
+                periodes = montant_lu // montant_attendu
+            elif montant_lu and montant_attendu:
                 ecart = abs(montant_lu - montant_attendu)
                 ecart_pct = ecart / montant_attendu * 100
 
@@ -807,7 +814,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                 conn,
                 membre_id       = membre["id"],
                 tontine_id      = adhesion["tontine_id"],
-                montant         = montant_attendu,
+                montant         = montant_attendu * periodes,
                 screenshot_hash = img_hash,
                 admin_wa        = admin_wa,
                 dhash_hex       = dh_hex,
@@ -831,10 +838,12 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
         if nb_places > 1:
             places_info = _t("recu.places", lang, nb=nb_places, mise=adhesion["montant_place"],
                              total=montant_attendu)
+        if periodes > 1:
+            places_info += _t("recu.avance", lang, n=periodes)
 
         # Accusé au membre
         wa_prive(wa, _t("recu.enregistre", lang, nom=adhesion["nom"], membre=membre["nom_complet"],
-                        places=places_info, montant=montant_attendu))
+                        places=places_info, montant=montant_attendu * periodes))
 
         # Notifier l'admin
         places_txt  = f" ({nb_places} places)" if nb_places > 1 else ""
@@ -853,7 +862,10 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
             f"{alerte_txt}"
             f"Membre  : *{membre['nom_complet']}*{places_txt}\n"
             f"Attendu : *{montant_attendu:,} FCFA*\n"
-            f"{vision_txt}"
+            + (f"📅 *{periodes} périodes* payées d'un coup = *{montant_attendu * periodes:,} FCFA*\n"
+               f"⚠️ Vérifiez que *{montant_attendu * periodes:,} FCFA* sont bien arrivés avant de confirmer.\n"
+               if periodes > 1 else "")
+            + f"{vision_txt}"
             f"Réf     : *#{cotis_id}*\n\n"
             f"Menu admin → option *15* pour confirmer.\n\n"
             f"_Katechon OS — BADF Ltd_"
