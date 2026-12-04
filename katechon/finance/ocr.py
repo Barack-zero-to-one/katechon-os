@@ -343,6 +343,12 @@ def lire_screenshot_mobile_money(image_bytes: bytes) -> dict:
             r"(?:TXN?|TRANSACTION)\s*[:\-#=]?\s*([A-Z0-9]{8,15})",
             r"(?:N[°O]\.?|ID)\s*[:\-#=]?\s*([A-Z0-9]{8,15})",
         ]
+        # La référence à points (MP261204.0710.A12345, PP…) se lit entière, quel que soit
+        # l'opérateur détecté : coupée au premier point, il ne resterait que la date, et deux
+        # reçus du même jour auraient la même référence (le second refusé comme recyclé).
+        patterns_ref_kw = [r"\b([A-Z]{2}\d{6}\.\d{4}\.[A-Z0-9]{4,8})\b"] + [
+            p.replace(r"([A-Z0-9]{8,15})", r"([A-Z0-9]{8,15}(?:\.[A-Z0-9]{2,8}){0,2})")
+            for p in patterns_ref_kw]
         for pat in patterns_ref_kw:
             m_ref = re.search(pat, texte)
             if m_ref:
