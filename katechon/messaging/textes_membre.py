@@ -6,12 +6,11 @@ Le français est le texte d'origine, identique à l'octet près. i18n.py fusionn
 deux dictionnaires dans FR et EN ; on les lit toujours avec t(cle, lang, **champs).
 """
 
+from katechon.messaging.style import SEP
+
 _S24 = "━" * 24
 _S26 = "━" * 26
-_S28 = "━" * 28
 _S31 = "━" * 31
-_S33 = "━" * 33
-_L33 = "─" * 33
 _PRO = "_Katechon OS — BADF Ltd_"
 _BADF = "_KATECHON OS — BADF Ltd_"
 
@@ -83,26 +82,17 @@ FR_MEMBRE = {
                      "+{pct_jour}%/jour (plafond {plafond}%)"),
 
     # ── Avis de déblocage du bouffage (paiement) ─────────────────────────────
-    "bouf.tete": (f"🎉 *AVIS DE DÉBLOCAGE DE CAGNOTTE*\n*{{nom}}* — BADF Ltd\n{_S33}\n\n"
+    "bouf.tete": (f"🎉 *AVIS DE DÉBLOCAGE DE CAGNOTTE*\n*{{nom}}* — BADF Ltd\n{SEP}\n\n"
                   "*I. DÉCOMPTE FINANCIER*\n\n"),
-    "bouf.dec_penal": ("  Cagnotte brute       : {brut:>10,} FCFA\n"
-                       "  Caution (restituable): {caution:>10,} FCFA\n"
-                       "  Pénalités/dettes     : {penal:>10,} FCFA (non remboursable)\n"
-                       f"  {_L33}\n"
-                       "  *MONTANT NET         : {net:>10,} FCFA*\n\n"
-                       "*II. DÉTAIL*\n\n"),
+    # Les montants sont dans {bloc} (style.montants) : des colonnes à chasse fixe.
+    "bouf.dec_penal": "{bloc}\n\n*II. DÉTAIL*\n\n",
     "bouf.dec_penal_caution": ("  Caution de *{caution:,} FCFA* : retenue par l'admin, "
                                "restituée en fin de cycle si vous continuez à cotiser normalement.\n"),
     "bouf.dec_penal_dettes": ("  Pénalités/dettes de *{penal:,} FCFA* : réglées sur "
                               "cette cagnotte, ne sont *pas* restituées (IRA de retard et/ou "
                               "cotisations manquantes).\n\n"),
-    "bouf.dec_simple": ("  Cagnotte brute    : {brut:>10,} FCFA\n"
-                        f"  {_L33}\n"
-                        "  *MONTANT NET      : {net:>10,} FCFA*\n\n"),
-    "bouf.dec_caution": ("  Cagnotte brute    : {brut:>10,} FCFA\n"
-                         "  Caution retenue   : {caution:>10,} FCFA\n"
-                         f"  {_L33}\n"
-                         "  *MONTANT NET      : {net:>10,} FCFA*\n\n"
+    "bouf.dec_simple": "{bloc}\n\n",
+    "bouf.dec_caution": ("{bloc}\n\n"
                          "*II. CAUTION*\n\n"
                          "  La caution de *{caution:,} FCFA* est retenue par l'admin.\n"
                          "  Elle vous sera restituée à la fin du cycle si vous\n"
@@ -116,7 +106,7 @@ FR_MEMBRE = {
                             "  ou\n"
                             "    *ORANGE +237699XXXXXX*\n\n"
                             "  ⏱ Vous avez *2 heures* pour répondre.\n\n"),
-    "bouf.pied": f"{_S33}\n_Réf. COBAC R-2019/01 — KATECHON OS_",
+    "bouf.pied": f"{SEP}\n_Réf. COBAC R-2019/01 — KATECHON OS_",
     "bouf.format": ("❌ Format non reconnu.\nPrécisez l'opérateur, exemples :\n"
                     "• *MTN 6XXXXXXXX*\n• *ORANGE 6XXXXXXXX*"),
     "bouf.deja_traite": "ℹ️ Ce bouffage a déjà été traité.",
@@ -135,28 +125,35 @@ FR_MEMBRE = {
                         f"{_BADF}"),
 
     # ── Bordereau de bouffage (jobs) ─────────────────────────────────────────
-    "bord.tete": (f"🧾 *BORDEREAU DE BOUFFAGE*\n{_S28}\n"
+    "bord.tete": (f"🧾 *BORDEREAU DE BOUFFAGE*\n{SEP}\n"
                   "*{membre}*\n"
-                  "{nom} — Cycle {cycle}\n\n"
-                  "💰 *Cagnotte brute* : *{brut:,} FCFA*\n"),
-    "bord.caution": ("\n🔒 *Caution {pct}%* : -{caution:,} FCFA\n"
+                  "{nom} — Cycle {cycle}\n\n"),
+    "bord.caution": ("\n🔒 *Caution {pct}%*\n"
                      "   _Cette caution n'est pas perdue._\n"
                      "   _Elle vous sera rendue intégralement_\n"
                      "   _à la fin du cycle si vous continuez_\n"
                      "   _à cotiser jusqu'au bout._\n"),
-    "bord.ira": ("\n⏰ *Pénalités IRA* : -{ira:,} FCFA\n"
+    "bord.ira": ("\n⏰ *Pénalités IRA*\n"
                  "   _{pct}% de la mise par retard (minimum {plancher} FCFA),_\n"
                  "   _+{jour}%/jour, plafond {plafond}% de la mise,_\n"
                  "   _sur vos cotisations passées._\n"),
-    "bord.cotis": ("\n📋 *Cotisations manquantes* : -{dette:,} FCFA\n"
+    "bord.cotis": ("\n📋 *Cotisations dues*\n"
                    "   _{nb} cotisation(s) non payée(s)_\n"
                    "   _× {mise:,} FCFA chacune._\n"),
-    "bord.pied": (f"\n{_S28}\n"
-                  "💵 *NET À RECEVOIR : {net:,} FCFA*\n"
-                  f"{_S28}\n\n"
-                  "L'administrateur va vous virer ce montant\n"
+    "bord.pied": (f"\n{SEP}\n"
+                  "💵 L'administrateur va vous virer *{net:,} FCFA*\n"
                   "sur votre Mobile Money dans les prochaines heures.\n\n"
                   f"{_PRO}"),
+    # ── Libellés des blocs de montants (style.montants), 16 caractères au plus ──
+    "arg.brut": "Cagnotte brute",
+    "arg.caution": "Caution",
+    "arg.caution_pct": "Caution {pct}%",
+    "arg.penal": "Pénalités/dettes",
+    "arg.ira": "Pénalités IRA",
+    "arg.cotis": "Cotisations dues",
+    "arg.net": "MONTANT NET",
+    "arg.net_recevoir": "NET À RECEVOIR",
+    "arg.reste": "Reste dû",
 
     # ── Cautions (paiement, jobs) ────────────────────────────────────────────
     "caution.liberee_cycle": ("🔓 *CAUTION LIBÉRÉE — {nom}*\n\n"
@@ -308,26 +305,16 @@ EN_MEMBRE = {
                      "💸 After this deadline: IRA *{pct}% of the stake* as soon as you are late "
                      "+{pct_jour}%/day (cap {plafond}%)"),
 
-    "bouf.tete": (f"🎉 *PAYOUT RELEASE NOTICE*\n*{{nom}}* — BADF Ltd\n{_S33}\n\n"
+    "bouf.tete": (f"🎉 *PAYOUT RELEASE NOTICE*\n*{{nom}}* — BADF Ltd\n{SEP}\n\n"
                   "*I. FINANCIAL BREAKDOWN*\n\n"),
-    "bouf.dec_penal": ("  Gross pot            : {brut:>10,} FCFA\n"
-                       "  Deposit (refundable) : {caution:>10,} FCFA\n"
-                       "  Penalties/debts      : {penal:>10,} FCFA (non-refundable)\n"
-                       f"  {_L33}\n"
-                       "  *NET AMOUNT          : {net:>10,} FCFA*\n\n"
-                       "*II. DETAILS*\n\n"),
+    "bouf.dec_penal": "{bloc}\n\n*II. DETAILS*\n\n",
     "bouf.dec_penal_caution": ("  Deposit of *{caution:,} FCFA*: held by the admin, "
                                "returned at the end of the cycle if you keep contributing normally.\n"),
     "bouf.dec_penal_dettes": ("  Penalties/debts of *{penal:,} FCFA*: settled from "
                               "this pot, they are *not* returned (late IRA and/or "
                               "missing contributions).\n\n"),
-    "bouf.dec_simple": ("  Gross pot         : {brut:>10,} FCFA\n"
-                        f"  {_L33}\n"
-                        "  *NET AMOUNT       : {net:>10,} FCFA*\n\n"),
-    "bouf.dec_caution": ("  Gross pot         : {brut:>10,} FCFA\n"
-                         "  Deposit held      : {caution:>10,} FCFA\n"
-                         f"  {_L33}\n"
-                         "  *NET AMOUNT       : {net:>10,} FCFA*\n\n"
+    "bouf.dec_simple": "{bloc}\n\n",
+    "bouf.dec_caution": ("{bloc}\n\n"
                          "*II. DEPOSIT*\n\n"
                          "  The deposit of *{caution:,} FCFA* is held by the admin.\n"
                          "  It will be returned to you at the end of the cycle\n"
@@ -358,28 +345,34 @@ EN_MEMBRE = {
                         "Ref: `{ref}`\n\n"
                         f"{_BADF}"),
 
-    "bord.tete": (f"🧾 *PAYOUT STATEMENT*\n{_S28}\n"
+    "bord.tete": (f"🧾 *PAYOUT STATEMENT*\n{SEP}\n"
                   "*{membre}*\n"
-                  "{nom} — Cycle {cycle}\n\n"
-                  "💰 *Gross pot*: *{brut:,} FCFA*\n"),
-    "bord.caution": ("\n🔒 *{pct}% deposit*: -{caution:,} FCFA\n"
+                  "{nom} — Cycle {cycle}\n\n"),
+    "bord.caution": ("\n🔒 *{pct}% deposit*\n"
                      "   _This deposit is not lost._\n"
                      "   _It will be returned to you in full_\n"
                      "   _at the end of the cycle if you keep_\n"
                      "   _contributing until the end._\n"),
-    "bord.ira": ("\n⏰ *IRA penalties*: -{ira:,} FCFA\n"
+    "bord.ira": ("\n⏰ *IRA penalties*\n"
                  "   _{pct}% of the stake per late payment (minimum {plancher} FCFA),_\n"
                  "   _+{jour}%/day, cap {plafond}% of the stake,_\n"
                  "   _on your past contributions._\n"),
-    "bord.cotis": ("\n📋 *Missing contributions*: -{dette:,} FCFA\n"
+    "bord.cotis": ("\n📋 *Missing contributions*\n"
                    "   _{nb} unpaid contribution(s)_\n"
                    "   _× {mise:,} FCFA each._\n"),
-    "bord.pied": (f"\n{_S28}\n"
-                  "💵 *NET TO RECEIVE: {net:,} FCFA*\n"
-                  f"{_S28}\n\n"
-                  "The administrator will send you this amount\n"
+    "bord.pied": (f"\n{SEP}\n"
+                  "💵 The administrator will send you *{net:,} FCFA*\n"
                   "on your Mobile Money in the next few hours.\n\n"
                   f"{_PRO_EN}"),
+    "arg.brut": "Gross pot",
+    "arg.caution": "Deposit",
+    "arg.caution_pct": "Deposit {pct}%",
+    "arg.penal": "Penalties/debts",
+    "arg.ira": "IRA penalties",
+    "arg.cotis": "Missing contrib.",
+    "arg.net": "NET AMOUNT",
+    "arg.net_recevoir": "NET TO RECEIVE",
+    "arg.reste": "Still owed",
 
     "caution.liberee_cycle": ("🔓 *DEPOSIT RELEASED — {nom}*\n\n"
                               "End of cycle {cycle}.\n"

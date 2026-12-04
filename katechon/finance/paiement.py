@@ -37,7 +37,7 @@ from katechon.core.socle import (
 from katechon.messaging.whatsapp import wa_admins_tontine, wa_groupe, wa_owner, wa_prive, wa_quitter_groupe
 from katechon.core.langue import langue_ou_fr
 from katechon.messaging.i18n import t as _t
-from katechon.messaging.style import carte_groupe
+from katechon.messaging.style import SEP, carte_groupe, montants
 from katechon.finance.trust_graph import enregistrer_issue
 
 __all__ = ["cotisations_manquantes_du_cycle", "hash_screenshot", "screenshot_deja_utilise", "enregistrer_screenshot",
@@ -687,18 +687,23 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
     # comme "retenue et restituable". Le reste (IRA, cotisations manquantes) est
     # une dette réglée, jamais un dépôt remboursable — ne jamais dire l'inverse.
     lang = langue_ou_fr(membre["whatsapp"], conn)
+    # Les montants en bloc à chasse fixe (style.montants) : brut, retenues en négatif, net.
+    brut_l, net_l = (_t("arg.brut", lang), montant_brut), (_t("arg.net", lang), montant_net)
     if caution_non_remboursable > 0:
+        bloc = montants([brut_l]
+                        + ([(_t("arg.caution", lang), -caution_reelle)] if caution_reelle > 0 else [])
+                        + [(_t("arg.penal", lang), -caution_non_remboursable)], net_l)
         decompte = (
-            _t("bouf.dec_penal", lang, brut=montant_brut, caution=caution_reelle,
-               penal=caution_non_remboursable, net=montant_net)
+            _t("bouf.dec_penal", lang, bloc=bloc)
             + (_t("bouf.dec_penal_caution", lang, caution=caution_reelle) if caution_reelle > 0 else "")
             + _t("bouf.dec_penal_dettes", lang, penal=caution_non_remboursable)
         )
     elif caution == 0:
         # Rien de retenu (bouffage complet, caution désactivée) : pas de section caution.
-        decompte = _t("bouf.dec_simple", lang, brut=montant_brut, net=montant_net)
+        decompte = _t("bouf.dec_simple", lang, bloc=montants([brut_l], net_l))
     else:
-        decompte = _t("bouf.dec_caution", lang, brut=montant_brut, caution=caution, net=montant_net)
+        decompte = _t("bouf.dec_caution", lang, caution=caution,
+                      bloc=montants([brut_l, (_t("arg.caution", lang), -caution)], net_l))
     wa_prive(membre["whatsapp"],
         _t("bouf.tete", lang, nom=tontine["nom"])
         + decompte
@@ -709,15 +714,11 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
     )
 
     # Notifier les admins
-    detail = deductions_detail if deductions_detail else (
-        f"  Cagnotte brute : *{montant_brut:,} FCFA*\n"
-        f"  Caution        : *-{caution:,} FCFA*\n"
-        f"  ─────────────────────────\n"
-        f"  *NET À VIRER   : {montant_net:,} FCFA*"
-    )
+    detail = deductions_detail if deductions_detail else montants(
+        [("Cagnotte brute", montant_brut), ("Caution", -caution)], ("NET À VIRER", montant_net))
     wa_admins_tontine(tontine_id,
         f"🔔 *BOUFFAGE EN COURS — {tontine['nom']}*\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"{SEP}\n\n"
         f"Bénéficiaire : *{membre['nom_complet']}*\n\n"
         f"📊 *DÉCOMPTE FINANCIER :*\n"
         f"{detail}\n\n"
@@ -817,10 +818,10 @@ def traiter_reponse_numero_bouffage(wa: str, texte: str, membre: dict):
 
         wa_admins_tontine(bouffage["tontine_id"],
             f"💸 *NUMÉRO REÇU — {bouffage['tontine_nom']}*\n"
-            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            f"{SEP}\n\n"
             f"Bénéficiaire : *{membre['nom_complet']}*\n"
-            + "".join(f"Montant net  : *{r['montant_net']:,} FCFA* (bouffage #{r['id']})\n" for r in regles)
-            + f"Numéro MM    : *{numero}* ({'MTN' if operateur == 'cm.mtn' else 'Orange'})\n\n"
+            + montants([(f"Net bouffage #{r['id']}", r["montant_net"]) for r in regles]) + "\n"
+            + f"Numéro MM : *{numero}* ({'MTN' if operateur == 'cm.mtn' else 'Orange'})\n\n"
             f"Effectuez le virement, puis tapez :\n"
             f"*admin {bouffage['tontine_nom']}* puis "
             + " et ".join(f"*BOUFFAGE_VIRE {r['id']}*" for r in regles) + "\n\n"
