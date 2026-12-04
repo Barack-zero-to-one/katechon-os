@@ -201,7 +201,11 @@ def enregistrer_cotisation_manuelle(conn, membre_id: int, tontine_id: int,
     montant_attendu = tontine["montant_place"] * nb_places
 
     # ── Calculer l'écart relatif ──────────────────────────────────────
-    if montant_attendu > 0:
+    # Un multiple exact de la mise (1 à MAX_PERIODES_AVANCE périodes) est une avance :
+    # le menu « Payer d'avance » le propose, ce n'est jamais un écart.
+    if montant_attendu > 0 and est_avance(montant, montant_attendu):
+        ecart_pct = 0
+    elif montant_attendu > 0:
         ecart_pct = abs(montant - montant_attendu) / montant_attendu * 100
     else:
         ecart_pct = 0
@@ -1462,9 +1466,9 @@ def enregistrer_paiement_badf(admin_wa: str, code_transaction: str) -> str:
 
 
 def _get_retardataires(conn, tontine_id: int) -> list:
-    """Membres actifs n'ayant pas cotisé aujourd'hui."""
-    return fetchall(conn, """
-        SELECT m.nom_complet, m.whatsapp, m.score_confiance
+    """Membres actifs n'ayant pas cotisé aujourd'hui et dont aucune avance ne couvre ce jour."""
+    sans_paiement_du_jour = fetchall(conn, """
+        SELECT m.id, m.nom_complet, m.whatsapp, m.score_confiance, a.nombre_places
         FROM adhesions a JOIN membres m ON m.id=a.membre_id
         WHERE a.tontine_id=%s AND a.statut='Actif'
           AND m.id NOT IN (
@@ -1474,6 +1478,42 @@ def _get_retardataires(conn, tontine_id: int) -> list:
           )
         ORDER BY m.score_confiance ASC
     """, (tontine_id, tontine_id))
+    if not sans_paiement_du_jour:
+        return sans_paiement_du_jour
+    tontine = fetchone(conn, "SELECT * FROM tontines WHERE id=%s", (tontine_id,))
+    return [r for r in sans_paiement_du_jour
+            if not couvert_par_avance(conn, tontine, r["id"], r.get("nombre_places") or 1)]
+
+
+MAX_PERIODES_AVANCE = 10   # le menu « Payer d'avance » propose de 2 à 10 périodes
+
+
+def est_avance(montant: int, mise: int) -> bool:
+    """Le montant est un multiple exact de la mise, de 1 à MAX_PERIODES_AVANCE périodes."""
+    return bool(mise) and montant % mise == 0 and 1 <= montant // mise <= MAX_PERIODES_AVANCE
+
+
+def couvert_par_avance(conn, tontine, membre_id: int, places: int = 1) -> bool:
+    """Ce qu'il a payé depuis le début du cycle couvre toutes les périodes de collecte
+    jusqu'à aujourd'hui inclus (même règle de montants que cotisations_manquantes_du_cycle) :
+    un membre qui a payé d'avance n'est pas en retard le jour couvert."""
+    if not isinstance(tontine, dict) or "date_debut_cycle" not in tontine or "type_tontine" not in tontine:
+        tid = tontine if not isinstance(tontine, dict) else tontine["id"]
+        tontine = fetchone(conn, "SELECT * FROM tontines WHERE id=%s", (tid,))
+    mise = int(tontine["montant_place"] or 0) * (places or 1)
+    debut = tontine.get("date_debut_cycle")
+    aujourd_hui = datetime.now().date()
+    if not mise or debut is None or debut > aujourd_hui:
+        return False
+    dues = sum(1 for k in range((aujourd_hui - debut).days + 1)
+               if _est_jour_collecte(tontine, debut + timedelta(days=k)))
+    if dues == 0:
+        return False
+    paye = fetchone(conn, """SELECT COALESCE(SUM(montant_brut),0) s FROM transactions
+                             WHERE membre_id=%s AND tontine_id=%s AND type_transaction='Cotisation'
+                               AND statut='Confirmee' AND date_heure::date >= %s""",
+                    (membre_id, tontine["id"], debut))["s"]
+    return int(paye) // mise >= dues
 
 
 def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
