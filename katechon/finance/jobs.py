@@ -53,7 +53,7 @@ from katechon.finance.trust_graph import (_update_score_confiance, calculer_scor
 from katechon.messaging.messages import MSG_DISSUASION
 from katechon.core.langue import langue_ou_fr
 from katechon.messaging.i18n import t as _t
-from katechon.messaging.style import barre, carte_groupe, date_longue
+from katechon.messaging.style import barre, carte_groupe, date_longue, montants
 from katechon.messaging.whatsapp import (
     _wa_send_groupe,
     wa_admins_tontine,
@@ -735,19 +735,26 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
     # Montant net final = cagnotte - caution - IRA - cotisations manquantes
     montant_net = max(0, montant_brut - caution_mont - total_ira - dette_cotis)
 
-    # Résumé déductions pour l'admin
-    deductions_txt = f"  Cagnotte brute      : *{montant_brut:,} FCFA*\n"
-    if caution_mont > 0:
-        deductions_txt += f"  {f'Caution {caution_pct}%':<20}: *-{caution_mont:,} FCFA*\n"
-    if total_ira > 0:
-        deductions_txt += f"  Pénalités IRA       : *-{total_ira:,} FCFA*\n"
+    # Les retenues, une ligne chacune : le même bloc à chasse fixe pour l'admin (FR)
+    # et le bordereau du bénéficiaire (dans sa langue), mêmes montants.
+    def _lignes_retenues(lang_r):
+        lignes = [(_t("arg.brut", lang_r), montant_brut)]
+        if caution_mont > 0:
+            lignes.append((_t("arg.caution_pct", lang_r, pct=caution_pct), -caution_mont))
+        if total_ira > 0:
+            lignes.append((_t("arg.ira", lang_r), -total_ira))
+        if dette_cotis > 0:
+            lignes.append((_t("arg.cotis", lang_r), -dette_cotis))
+        # Retenues plus grandes que la cagnotte : le net est 0 et le surplus reste dû au
+        # groupe ; la ligne le montre, pour que la colonne s'additionne toujours.
+        reste = caution_mont + total_ira + dette_cotis - montant_brut
+        if reste > 0:
+            lignes.append((_t("arg.reste", lang_r), reste))
+        return lignes
+
+    deductions_txt = montants(_lignes_retenues("fr"), ("NET À VIRER", montant_net))
     if dette_cotis > 0:
-        deductions_txt += (
-            f"  Cotis manquantes    : *-{dette_cotis:,} FCFA*"
-            f" ({cotis_manquantes} × {t['montant_place']:,})\n"
-        )
-    deductions_txt += f"  ─────────────────────────\n"
-    deductions_txt += f"  *NET À VIRER        : {montant_net:,} FCFA*"
+        deductions_txt += f"\n_{cotis_manquantes} cotisation(s) × {t['montant_place']:,} FCFA_"
 
     # Déclencher le bouffage manuel
     # Pas de commit ici : 'Notifie' est commité avec la ligne bouffages_manuels par
@@ -801,8 +808,9 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
     # ── Bordereau transparent au bénéficiaire AVANT le virement ──────
     # Le membre voit le calcul ligne par ligne. Diminue 80% des contestations.
     lang = langue_ou_fr(passage["whatsapp"], conn)
-    bordereau = _t("bord.tete", lang, membre=passage["nom_complet"], nom=t["nom"],
-                   cycle=t.get("cycle_actuel", 1), brut=montant_brut)
+    bordereau = (_t("bord.tete", lang, membre=passage["nom_complet"], nom=t["nom"],
+                    cycle=t.get("cycle_actuel", 1))
+                 + montants(_lignes_retenues(lang), (_t("arg.net_recevoir", lang), montant_net)) + "\n")
     if caution_mont > 0:
         bordereau += _t("bord.caution", lang, caution=caution_mont, pct=caution_pct)
     if total_ira > 0:

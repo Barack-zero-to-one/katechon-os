@@ -8,11 +8,14 @@ Règles visuelles communes des messages du bot (WhatsApp et Telegram).
   sur Telegram elles deviennent des boutons (messaging/telegram.boutons).
 - carte_groupe : la forme des messages postés dans un groupe (titre avec icône,
   tontine et date, blocs, pied de page).
+- montants : les avis d'argent en bloc à chasse fixe (``` … ```), seule façon
+  d'aligner des colonnes sur un téléphone (WhatsApp l'affiche en monospace,
+  Telegram le reçoit en <pre>).
 
 Aucun import du bot ici : i18n.py, messages.py et les handlers peuvent l'utiliser.
 """
 
-__all__ = ["SEP", "PIED", "carte_groupe", "barre", "date_longue"]
+__all__ = ["SEP", "PIED", "carte_groupe", "barre", "date_longue", "montants"]
 
 SEP = "━" * 16
 PIED = "_Katechon OS · BADF Ltd_"
@@ -51,3 +54,25 @@ def carte_groupe(icone: str, titre: str, tontine: str, *blocs: str, quand: str =
     tete = f"{icone} *{titre}*\n🏦 {tontine}" + (f" · {quand}" if quand else "")
     corps = "\n\n".join(b for b in blocs if b)
     return f"{tete}\n{SEP}\n{corps}\n{SEP}\n{PIED}"
+
+
+def montants(lignes, total=None) -> str:
+    """Bloc à chasse fixe : une ligne par montant, libellé à gauche, montant à droite.
+
+        Cagnotte brute      50,000 FCFA
+        Caution 10%         -5,000 FCFA
+        ───────────────────────────────
+        NET À RECEVOIR      45,000 FCFA
+
+    `lignes` : [(libellé, montant)], une déduction en négatif ; `total` : (libellé, montant).
+    Jamais de * ni de _ dedans : ils s'afficheraient tels quels."""
+    tout = list(lignes) + ([total] if total else [])
+    largeur = max(len(lib) for lib, _ in tout)
+
+    def ligne(lib, v):
+        return f"{lib:<{largeur}} {v:>11,} FCFA"
+
+    corps = [ligne(lib, v) for lib, v in lignes]
+    if total:
+        corps += ["─" * (largeur + 17), ligne(*total)]
+    return "```\n" + "\n".join(corps) + "\n```"
