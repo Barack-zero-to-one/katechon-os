@@ -1102,6 +1102,60 @@ def relancer_listes_de_bouffage():
             release_conn(conn)
 
 
+def relancer_inscriptions():
+    """Une fois par jour : un groupe Telegram dont la liste de bouffage du cycle a encore
+    des prénoms que personne n'a réclamés en s'inscrivant reçoit à nouveau le lien
+    d'inscription, avec ces prénoms. Jamais deux fois le même jour (UPDATE conditionnel),
+    plus rien quand tout le monde est relié ; sans lien (getMe indisponible), rien n'est
+    réservé et le lendemain réessaie. Les groupes WhatsApp n'ont pas de lien."""
+    from katechon.messaging import telegram as _tgm
+    conn = None
+    try:
+        conn = get_conn()
+        tontines = fetchall(conn, """
+            SELECT t.id, t.nom, t.whatsapp_groupe FROM tontines t
+            WHERE t.statut='Active' AND LEFT(COALESCE(t.whatsapp_groupe, ''), 3) = 'tg:'
+              AND t.inscription_relancee_le IS DISTINCT FROM CURRENT_DATE
+              AND EXISTS (SELECT 1 FROM liste_passage lp
+                          WHERE lp.tontine_id = t.id AND lp.cycle = t.cycle_actuel AND lp.membre_id IS NULL
+                          AND lp.statut = 'En_attente'
+                          AND (lp.date_bouffage IS NULL OR lp.date_bouffage >= CURRENT_DATE)
+                          AND POSITION(' ' IN TRIM(COALESCE(lp.nickname, ''))) = 0)""")
+        for t in tontines:
+          try:
+            noms = [r["nom"] for r in fetchall(conn, """
+                SELECT COALESCE(lp.nickname, '?') AS nom FROM liste_passage lp
+                JOIN tontines tt ON tt.id = lp.tontine_id
+                WHERE lp.tontine_id=%s AND lp.cycle = tt.cycle_actuel AND lp.membre_id IS NULL
+                  AND lp.statut = 'En_attente'
+                  AND (lp.date_bouffage IS NULL OR lp.date_bouffage >= CURRENT_DATE)
+                  AND POSITION(' ' IN TRIM(COALESCE(lp.nickname, ''))) = 0
+                ORDER BY lp.ordre""", (t["id"],))]
+            lien = _tgm.lien_inscription(t["id"])
+            if not lien:
+                log.warning(f"⚠️ Relance d'inscription sans lien (getMe) : {t['nom']}")
+                continue
+            if not q(conn, """UPDATE tontines SET inscription_relancee_le = CURRENT_DATE
+                              WHERE id=%s AND inscription_relancee_le IS DISTINCT FROM CURRENT_DATE""",
+                     (t["id"],)).rowcount:
+                conn.rollback()
+                continue
+            conn.commit()
+            wa_groupe(t["whatsapp_groupe"], carte_groupe(
+                "🔗", "Inscription", t["nom"],
+                "Pas encore inscrits :\n" + "\n".join(f"  ▫️ {n}" for n in noms),
+                f"Cliquez sur ce lien puis suivez les étapes en privé (votre prénom suffit) :\n{lien}"))
+            log_audit("INSCRIPTION_RELANCE", f"Tontine {t['id']} {t['nom']} | {len(noms)} non inscrit(s)")
+          except Exception as e:
+            conn.rollback()
+            log.error(f"❌ relancer_inscriptions, tontine {t['id']} : {e}")
+    except Exception as e:
+        log.error(f"❌ relancer_inscriptions : {e}")
+    finally:
+        if conn:
+            release_conn(conn)
+
+
 @healed(financier=True)
 def detecter_fugitifs():
     """
