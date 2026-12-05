@@ -27,7 +27,7 @@ __all__ = ["BouffageARegler", "bouffage_a_regler", "msg_bouffage_a_regler", "FRA
     "IRA_CAP_PCT", "IRA_FLOOR", "IRA_GRACE_MIN", "FRAIS_REACTIV", "FRAIS_CHGNUM",
     "NUMERO_BADF_MTN", "NUMERO_BADF_ORANGE", "MAX_TENTATIVES_FRAUDE", "GREENAPI_WEBHOOK_SECRET",
     "WEBHOOK_REPLAY_TTL", "_replay_guard", "MEDIA_MAX_BYTES", "SESSION_TIMEOUT",
-    "enregistrer_liste_passage", "inscrire_dans_tontine", "normaliser_numero",
+    "enregistrer_liste_passage", "resoudre_noms_liste", "cle_nom_liste", "inscrire_dans_tontine", "normaliser_numero",
     "valider_numero_cameroun", "calculer_ira_mise", "get_membre_by_wa", "get_tontines_admin",
     "est_owner", "est_telegram", "lire_numero_momo", "OWNER_IDS", "_lire_owner_ids", "est_admin", "incrementer_tentatives_fraude", "_alerter_burst_fraude",
     "_JOURS_SEMAINE", "_est_jour_collecte", "_est_jour_cotisation", "_verifier_credit_comm",
@@ -141,6 +141,48 @@ def bouffage_a_regler(conn, tontine_id: int, membre_id: int = None, verrouiller:
             for l in lignes]
 
 
+def cle_nom_liste(nom: str) -> str:
+    """Nom de liste normalisé : majuscules, espaces réduits à un seul."""
+    return " ".join((nom or "").upper().split())
+
+
+def resoudre_noms_liste(conn, tontine_id: int, noms) -> dict:
+    """Seule règle de liaison nom de liste → compte, partagée par la relecture et
+    l'enregistrement : ce que l'admin voit avant OUI est ce qui est enregistré.
+
+    Candidats : membres à adhésion Actif dans la tontine dont le nom complet ou le premier
+    mot (prénom) est exactement le nom de la liste ; jamais de sous-chaîne ni de joker. Un candidat :
+    « lie » ; aucun : « non_inscrit » ; plusieurs : « ambigu », non relié.
+    Retourne {cle: {etat, membre_id, canal, masque, non_finalise, nb}}.
+    """
+    from katechon.core.audit import _masquer_wa
+    membres = fetchall(conn, """SELECT m.id, m.nom_complet, m.whatsapp, m.statut_global
+                                FROM membres m JOIN adhesions a ON a.membre_id = m.id
+                                WHERE a.tontine_id=%s AND a.statut='Actif'
+                                ORDER BY m.id""", (tontine_id,))
+    cles = [(m, cle_nom_liste(m["nom_complet"])) for m in membres]
+    resultat = {}
+    for nom in noms:
+        cle = cle_nom_liste(nom)
+        if not cle or cle in resultat:
+            continue
+        # Nom complet exact OU prénom exact : « Awa » face à « Awa » et « Awa Diop » est
+        # ambigu (deux personnes possibles), jamais tranché en silence.
+        candidats = [m for m, c in cles if c == cle or (c.split() or [""])[0] == cle]
+        if len(candidats) == 1:
+            m = candidats[0]
+            ident = m["whatsapp"] or ""
+            resultat[cle] = {"etat": "lie", "membre_id": m["id"],
+                             "canal": "Telegram" if est_telegram(ident) else "WhatsApp",
+                             "masque": _masquer_wa(ident) if ident else None,
+                             "non_finalise": m["statut_global"] == "En_attente_kyc", "nb": 1}
+        else:
+            resultat[cle] = {"etat": "ambigu" if candidats else "non_inscrit", "membre_id": None,
+                             "canal": None, "masque": None, "non_finalise": False,
+                             "nb": len(candidats)}
+    return resultat
+
+
 def enregistrer_liste_passage(tontine_id: int, liste: list, wa_admin: str) -> tuple:
     """
     Enregistre la liste parsée dans liste_passage.
@@ -168,27 +210,16 @@ def enregistrer_liste_passage(tontine_id: int, liste: list, wa_admin: str) -> tu
 
     # Compter les occurrences de chaque nickname → nombre de places
     from collections import Counter
-    occurrences = Counter(
-        item["nickname"].upper().strip() for item in liste
-    )
+    occurrences = Counter(cle_nom_liste(item["nickname"]) for item in liste)
 
-    # Mapper nickname → membre_id (cache pour éviter les doublons de requêtes)
-    nickname_cache = {}
+    # Nom → compte, par la même règle que la relecture montrée à l'admin
+    resolution = resoudre_noms_liste(conn, tontine_id, [item["nickname"] for item in liste])
+    nickname_cache = {cle: r["membre_id"] for cle, r in resolution.items()}
+    nb_ambigus = sum(1 for r in resolution.values() if r["etat"] == "ambigu")
 
     for item in liste:
-        nick_key = item["nickname"].upper().strip()
-
-        if nick_key not in nickname_cache:
-            membre = fetchone(conn, """
-                SELECT m.id FROM membres m
-                JOIN adhesions a ON a.membre_id = m.id
-                WHERE a.tontine_id=%s AND a.statut='Actif'
-                  AND UPPER(m.nom_complet) LIKE UPPER(%s)
-                LIMIT 1
-            """, (tontine_id, f"%{item['nickname']}%"))
-            nickname_cache[nick_key] = membre["id"] if membre else None
-
-        membre_id = nickname_cache[nick_key]
+        nick_key = cle_nom_liste(item["nickname"])
+        membre_id = nickname_cache.get(nick_key)
         if not membre_id:
             nb_non_lies += 1
 
@@ -238,7 +269,8 @@ def enregistrer_liste_passage(tontine_id: int, liste: list, wa_admin: str) -> tu
                   f"Tontine {tontine_id} — {multi}", wa_admin)
 
     log_audit("LISTE_PASSAGE",
-              f"Tontine {tontine_id} — {nb_ok} entrées, {nb_non_lies} non liées",
+              f"Tontine {tontine_id} — {nb_ok} entrées, {nb_non_lies} non liées"
+              + (f", {nb_ambigus} nom(s) ambigu(s)" if nb_ambigus else ""),
               wa_admin)
     return nb_ok, nb_non_lies
 
