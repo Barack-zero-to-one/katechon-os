@@ -20,6 +20,8 @@ hamming, seuil) est sans dépendance et testable partout.
 from __future__ import annotations
 
 import io
+import re
+from datetime import datetime, timedelta
 from typing import Optional
 
 REFERENCE_MIN_LEN = 6      # en-deçà, OCR trop court/peu fiable → on ne déduplique pas
@@ -88,3 +90,79 @@ def hex_vers_int(h: str) -> Optional[int]:
         return int(h, 16)
     except (ValueError, TypeError):
         return None
+
+
+# ── 3. Date du reçu (règle v9.18 : « screenshot plus vieux que 24h → rejeté ») ──
+DELAI_RECU_MAX_H = 24      # un reçu daté de plus de 24 h (ou à venir de plus de 24 h) est refusé
+ANNEES_RECU      = (2020, 2035)
+
+_RE_REF_PP   = re.compile(r"PP(\d{2})(\d{2})(\d{2})\.?(\d{2})(\d{2})")
+_RE_DATE_ISO = re.compile(r"\b(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})\b")
+_RE_DATE_JMA = re.compile(r"\b(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2}|\d{4})\b")
+
+
+def _date_valide(annee: int, mois: int, jour: int, heure: int = 0, minute: int = 0):
+    if not (ANNEES_RECU[0] <= annee <= ANNEES_RECU[1]):
+        return None
+    try:
+        return datetime(annee, mois, jour, heure, minute)
+    except ValueError:
+        return None
+
+
+def dates_du_recu(lecture) -> list:
+    """Dates possibles du paiement, la plus probable d'abord : [(datetime, avec_heure)].
+
+    1. Référence Orange « PPaammjj.hhmm » : jour ET heure, la source la plus précise.
+    2. Date lue par l'OCR (AAAA-MM-JJ, JJ/MM/AAAA ou JJ/MM/AA ; séparateurs / - .).
+       Jour et mois inversables (tous deux ≤ 12) : les deux lectures sont gardées,
+       pour qu'un reçu au format anglais MM/JJ ne soit jamais refusé à tort.
+    Une date impossible ou hors 2020–2035 est ignorée, jamais une exception.
+    """
+    lecture = lecture or {}
+    dates = []
+    m = _RE_REF_PP.search(str(lecture.get("reference") or "").upper())
+    if m:
+        aa, mm, jj, hh, mi = (int(g) for g in m.groups())
+        if hh < 24 and mi < 60:
+            d = _date_valide(2000 + aa, mm, jj, hh, mi)
+            if d:
+                dates.append((d, True))
+    brut = str(lecture.get("date") or "")
+    m = _RE_DATE_ISO.search(brut)
+    lus = []
+    if m:
+        lus.append(_date_valide(int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    else:
+        m = _RE_DATE_JMA.search(brut)
+        if m:
+            jj, mm, aa = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            aa = aa + 2000 if aa < 100 else aa
+            lus.append(_date_valide(aa, mm, jj))
+            if jj != mm and jj <= 12 and mm <= 12:
+                lus.append(_date_valide(aa, jj, mm))
+    for d in lus:
+        if d and (d, False) not in dates:
+            dates.append((d, False))
+    return dates
+
+
+def texte_date_recu(d: datetime, avec_heure: bool) -> str:
+    return f"{d:%d/%m/%Y} à {d:%H:%M}" if avec_heure else f"{d:%d/%m/%Y}"
+
+
+def verdict_date_recu(lecture, maintenant: datetime):
+    """None si le reçu est daté dans la fenêtre (ou si aucune date n'est lisible) ;
+    sinon ("ancien" | "futur", date telle qu'affichée). Une seule lecture plausible dans
+    la fenêtre suffit pour accepter. Date sans heure : valable du début à la fin du jour."""
+    dates = dates_du_recu(lecture)
+    if not dates:
+        return None
+    marge = timedelta(hours=DELAI_RECU_MAX_H)
+    for d, avec_heure in dates:
+        debut = d if avec_heure else d.replace(hour=0, minute=0)
+        fin = d if avec_heure else d.replace(hour=23, minute=59, second=59)
+        if fin >= maintenant - marge and debut <= maintenant + marge:
+            return None
+    d, avec_heure = dates[0]
+    return ("futur" if d > maintenant else "ancien", texte_date_recu(d, avec_heure))

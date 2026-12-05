@@ -40,6 +40,12 @@ FR_MEMBRE = {
     "recu.deja_recu": ("📸 Ce reçu est déjà enregistré (*{montant:,} FCFA*) et attend la validation "
                        "de l'admin. Inutile de le renvoyer."),
     "recu.deja_valide": "✅ Ce reçu est déjà validé (*{montant:,} FCFA*). Inutile de le renvoyer.",
+    "recu.trop_ancien": ("❌ *Capture refusée*\n\n"
+                         "Ce reçu est daté du *{date}* : il a plus de 24 h.\n"
+                         "Envoyez la capture de votre paiement du jour."),
+    "recu.date_future": ("❌ *Capture refusée*\n\n"
+                         "Ce reçu est daté du *{date}*, une date à venir : il n'est pas valable.\n"
+                         "Envoyez la capture de votre paiement du jour."),
     "recu.avance": "\n📅 *{n} périodes* payées d'un coup.",
     "recu.enregistre": ("📸 *Reçu enregistré — {nom}*\n\n"
                         "Bonjour *{membre}*,{places}\n\n"
@@ -269,6 +275,12 @@ EN_MEMBRE = {
     "recu.deja_recu": ("📸 This receipt is already recorded (*{montant:,} FCFA*) and waits for the "
                        "admin's validation. No need to send it again."),
     "recu.deja_valide": "✅ This receipt is already validated (*{montant:,} FCFA*). No need to send it again.",
+    "recu.trop_ancien": ("❌ *Screenshot refused*\n\n"
+                         "This receipt is dated *{date}*: it is more than 24 hours old.\n"
+                         "Send the screenshot of today's payment."),
+    "recu.date_future": ("❌ *Screenshot refused*\n\n"
+                         "This receipt is dated *{date}*, a date still to come: it is not valid.\n"
+                         "Send the screenshot of today's payment."),
     "recu.avance": "\n📅 *{n} periods* paid at once.",
     "recu.enregistre": ("📸 *Receipt recorded — {nom}*\n\n"
                         "Hello *{membre}*,{places}\n\n"

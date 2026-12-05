@@ -13,6 +13,7 @@ register_webhook(app), comme dashboard.register_dashboard.
 import logging
 import concurrent.futures
 import time as time_module
+from datetime import datetime
 
 import psycopg2
 import requests
@@ -701,6 +702,29 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                                         f"Référence de transaction {ref_norm} déjà utilisée par un autre membre")
                 return
 
+            # Règle v9.18 (DELAI_SCREENSHOT_HEURES = 24, « plus vieux que 24h → rejeté ») :
+            # un reçu daté de plus de 24 h, ou à venir, est refusé sans rien enregistrer
+            # (ni empreinte, ni référence, ni cotisation). Date illisible : l'admin vérifie.
+            verdict = si.verdict_date_recu(lecture, datetime.now())
+            if verdict:
+                genre, date_txt = verdict
+                lang_r = langue_ou_fr(wa, conn)
+                wa_prive(wa, _t("recu.trop_ancien" if genre == "ancien" else "recu.date_future", lang_r,
+                                date=date_txt.replace(" à ", " at ") if lang_r == "en" else date_txt))
+                admin_d = fetchone(conn,
+                    "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s LIMIT 1",
+                    (adhesion["tontine_id"],))
+                if admin_d:
+                    wa_prive(admin_d["whatsapp"],
+                        f"🚨 *REÇU {'TROP ANCIEN' if genre == 'ancien' else 'DATÉ DANS LE FUTUR'} — {adhesion['nom']}*\n\n"
+                        f"Membre : *{membre['nom_complet']}*\n"
+                        f"Daté du : *{date_txt}*\n"
+                        f"Refusé automatiquement : rien n'est enregistré.\n\n"
+                        f"_Katechon OS — BADF Ltd_")
+                log_audit("RECU_TROP_ANCIEN" if genre == "ancien" else "RECU_DATE_FUTURE",
+                          f"Membre:{membre['id']} Date:{date_txt}", wa)
+                return
+
             # Vérification montant : comparaison avec montant attendu
             if montant_lu and montant_attendu and est_avance(montant_lu, montant_attendu) \
                     and montant_lu > montant_attendu:
@@ -868,6 +892,9 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                 f"— confiance *{lecture.get('confiance','?')}*\n"
             )
         alerte_txt = "🚨 *MONTANT SUSPECT — vérifiez avant de confirmer*\n\n" if fraude_visuelle else ""
+        # Date du paiement illisible (ni référence datée ni date OCR) : l'admin vérifie.
+        date_txt_admin = ("" if si.dates_du_recu(lecture if lecture.get("ok") else {})
+                          else "📅 Date du reçu non lue : vérifiez qu'il est du jour.\n")
 
         wa_prive(admin_wa,
             f"🔔 *COTISATION — {adhesion['nom']}*\n"
@@ -879,6 +906,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                f"⚠️ Vérifiez que *{montant_attendu * periodes:,} FCFA* sont bien arrivés avant de confirmer.\n"
                if periodes > 1 else "")
             + f"{vision_txt}"
+            + f"{date_txt_admin}"
             f"Réf     : *#{cotis_id}*\n\n"
             f"Menu admin → option *15* pour confirmer.\n\n"
             f"_Katechon OS — BADF Ltd_"
