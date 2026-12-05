@@ -171,10 +171,11 @@ def demarrer_scheduler():
     scheduler = BackgroundScheduler(timezone="Africa/Douala", job_defaults=JOB_DEFAULTS)
 
     # ── Rappels groupe (minute=3 — fréquence naturelle) ───────────────────
-    scheduler.add_job(rappel_ouverture,      "cron", minute=3,  id="rappel_ouverture")
-    scheduler.add_job(rappel_matin,          "cron", minute=3,  id="rappel_matin")
-    scheduler.add_job(rappel_non_cotisants,  "cron", minute=3,  id="rappel_non_cotisants")
-    scheduler.add_job(notifier_prochain_bouffage, "cron", minute=9, id="bouffage")
+    # Toutes les 5 minutes : les heures se règlent à la minute (une fois par jour chacune).
+    scheduler.add_job(rappel_ouverture,      "cron", minute="3-59/5", id="rappel_ouverture")
+    scheduler.add_job(rappel_matin,          "cron", minute="3-59/5", id="rappel_matin")
+    scheduler.add_job(rappel_non_cotisants,  "cron", minute="3-59/5", id="rappel_non_cotisants")
+    scheduler.add_job(notifier_prochain_bouffage, "cron", minute="4-59/5", id="bouffage")
 
     # ── Jobs fixes ────────────────────────────────────────────────────────
     scheduler.add_job(rapport_groupes_fin_journee,      "cron", minute=0,           id="rapport_groupes")

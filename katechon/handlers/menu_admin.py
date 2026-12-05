@@ -49,6 +49,7 @@ from katechon.core.socle import (
     est_owner,
     get_tontines_admin,
     inscrire_dans_tontine,
+    est_telegram,
     normaliser_numero,
     valider_numero_cameroun,
 )
@@ -87,12 +88,48 @@ def _membre_de_la_tontine(conn, numero: str, tid: int, tnom: str, inclure_partis
     inconnu et pour le membre d'une autre tontine : un admin ne peut ni agir
     sur un autre groupe, ni sonder l'annuaire du réseau.
     """
-    membre = fetchone(conn, """SELECT * FROM membres WHERE whatsapp=%s
-                               AND id IN (SELECT membre_id FROM adhesions
-                                          WHERE tontine_id=%s AND (%s OR statut <> 'Quitte'))""",
-                      (numero, tid, inclure_partis))
-    if membre:
-        return membre, None
+    # `numero` est la saisie de l'admin : un numéro (WhatsApp ou Mobile Money, espaces
+    # tolérés) ou un prénom. Un membre inscrit par Telegram n'a pas de numéro de login :
+    # il se retrouve par son prénom ou par son numéro Mobile Money.
+    brut = " ".join((numero or "").split())
+    num = normaliser_numero(brut) if brut else ""
+    if num and num != "+":
+        membre = fetchone(conn, """SELECT * FROM membres WHERE whatsapp=%s
+                                   AND id IN (SELECT membre_id FROM adhesions
+                                              WHERE tontine_id=%s AND (%s OR statut <> 'Quitte'))""",
+                          (num, tid, inclure_partis))
+        if membre:
+            return membre, None
+        par_momo = fetchall(conn, """SELECT * FROM membres WHERE numero_momo=%s
+                                     AND id IN (SELECT membre_id FROM adhesions
+                                                WHERE tontine_id=%s AND (%s OR statut <> 'Quitte'))
+                                     ORDER BY id""", (num, tid, inclure_partis))
+        if len(par_momo) == 1:
+            return par_momo[0], None
+        if len(par_momo) > 1:     # un même numéro Mobile Money pour deux membres : jamais au hasard
+            noms = ", ".join(f"*{c['nom_complet']}*" for c in par_momo)
+            return None, (f"❓ Ce numéro Mobile Money est celui de plusieurs membres : {noms}.\n"
+                          f"Tapez le prénom du membre.")
+    if re.search(r"[A-Za-zÀ-ÿ]", brut) and not brut.lower().startswith("tg:"):
+        nom = brut.upper()
+        candidats = fetchall(conn, """SELECT * FROM membres WHERE UPPER(nom_complet)=%s
+                                      AND id IN (SELECT membre_id FROM adhesions
+                                                 WHERE tontine_id=%s AND (%s OR statut <> 'Quitte'))
+                                      ORDER BY id""", (nom, tid, inclure_partis))
+        # Repli sur le premier prénom seulement quand l'admin a tapé un seul mot : « Jean Paul »
+        # ne doit jamais désigner « Jean Durand ».
+        if not candidats and len(nom.split()) == 1:
+            candidats = fetchall(conn, """SELECT * FROM membres WHERE SPLIT_PART(UPPER(nom_complet), ' ', 1)=%s
+                                          AND id IN (SELECT membre_id FROM adhesions
+                                                     WHERE tontine_id=%s AND (%s OR statut <> 'Quitte'))
+                                          ORDER BY id""", (nom.split()[0], tid, inclure_partis))
+        if len(candidats) == 1:
+            return candidats[0], None
+        if len(candidats) > 1:
+            noms = ", ".join(f"*{c['nom_complet']}*" for c in candidats)
+            return None, (f"❓ Plusieurs membres répondent à « {brut} » : {noms}.\n"
+                          f"Tapez le nom complet ou le numéro du membre.")
+        return None, f"❌ Aucun membre « {brut} » dans {tnom}."
     return None, f"❌ Ce numéro n'est pas membre de {tnom}."
 
 
@@ -728,7 +765,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             sess["etape"] = "modif_ordre_wa"
             return (
                 "✏️ *MODIFIER L'ORDRE*\n\n"
-                "Entrez le *numéro WhatsApp* du membre à déplacer :"
+                "Tapez le *prénom* ou le *numéro* du membre à déplacer :"
             )
 
     elif sess.get("etape") == "choix_opt4":
@@ -739,7 +776,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             sess["etape"] = "modif_ordre_wa"
             return (
                 "✏️ *MODIFIER L'ORDRE*\n\n"
-                "Entrez le *numéro WhatsApp* du membre à déplacer :"
+                "Tapez le *prénom* ou le *numéro* du membre à déplacer :"
             )
         elif texte == "2":
             expire = sess["data"].get("cashout_expire", {})
@@ -859,10 +896,14 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         if num == wa:
             return "❌ Vous ne pouvez pas modifier votre propre rang."
         conn = get_conn()
-        m, refus = _membre_de_la_tontine(conn, num, tid, tnom)
+        m, refus = _membre_de_la_tontine(conn, texte, tid, tnom)
         if not m:
             release_conn(conn)
             return refus
+        num = m["whatsapp"]   # l'identifiant réel (tg:… pour Telegram), pas la saisie
+        if num == wa:
+            release_conn(conn)
+            return "❌ Vous ne pouvez pas modifier votre propre rang."
         t       = fetchone(conn, "SELECT cycle_actuel FROM tontines WHERE id=%s", (tid,))
         passage = fetchone(conn, """
             SELECT id, ordre FROM liste_passage
@@ -920,10 +961,10 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     elif sess.get("etape") == "susp_choix":
         if texte.upper() == "A":
             sess["etape"] = "susp_wa"
-            return "Entrez le *numéro WhatsApp* du membre à suspendre :"
+            return "Tapez le *prénom* ou le *numéro* du membre à suspendre :"
         elif texte.upper() == "B":
             sess["etape"] = "react_wa"
-            return "Entrez le *numéro WhatsApp* du membre à réactiver :"
+            return "Tapez le *prénom* ou le *numéro* du membre à réactiver :"
         elif texte == "0":
             sess["etape"] = "menu"
             return "↩️ Retour menu."
@@ -932,10 +973,11 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     elif sess.get("etape") == "susp_wa":
         num  = normaliser_numero(texte)
         conn = get_conn()
-        m, refus = _membre_de_la_tontine(conn, num, tid, tnom)
+        m, refus = _membre_de_la_tontine(conn, texte, tid, tnom)
         release_conn(conn)
         if not m:
             return refus
+        num = m["whatsapp"]   # l'identifiant réel (tg:… pour Telegram), pas la saisie
         if m["statut_global"] == "Banni":
             # Suspendre un banni le rendrait réactivable (option 5 B) : le bannissement serait perdu.
             sess["etape"] = "menu"
@@ -969,10 +1011,11 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     elif sess.get("etape") == "react_wa":
         num  = normaliser_numero(texte)
         conn = get_conn()
-        m, refus = _membre_de_la_tontine(conn, num, tid, tnom)
+        m, refus = _membre_de_la_tontine(conn, texte, tid, tnom)
         release_conn(conn)
         if not m:
             return refus
+        num = m["whatsapp"]   # l'identifiant réel (tg:… pour Telegram), pas la saisie
         if m["statut_global"] not in ("Suspendu_global",):
             sess["etape"] = "menu"
             return f"ℹ️ {m['nom_complet']} n'est pas suspendu (statut: {m['statut_global']})."
@@ -1034,15 +1077,16 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     # ── Option 6 : Historique complet membre ──────────────────────────────
     elif texte == "6" and sess["etape"] == "menu":
         sess["etape"] = "histo_wa"
-        return "🔍 *HISTORIQUE MEMBRE*\nEntrez le numéro WhatsApp du membre :"
+        return "🔍 *HISTORIQUE MEMBRE*\nTapez le *prénom* ou le *numéro* du membre :"
 
     elif sess.get("etape") == "histo_wa":
         num  = normaliser_numero(texte)
         conn = get_conn()
-        m, refus = _membre_de_la_tontine(conn, num, tid, tnom, inclure_partis=True)
+        m, refus = _membre_de_la_tontine(conn, texte, tid, tnom, inclure_partis=True)
         if not m:
             release_conn(conn)
             return refus
+        num = m["whatsapp"]   # l'identifiant réel (tg:… pour Telegram), pas la saisie
         txs     = fetchall(conn, """
             SELECT type_transaction, montant_brut, frais_fmp, frais_ira,
                    montant_net, statut, date_heure, periodes_payees
@@ -1133,29 +1177,30 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             return "↩️ " + MENU_ADMIN_TXT
         elif t == "A":
             sess["etape"] = "pause_wa"
-            return "⏸️ *PAUSE*\nEntrez le numéro WhatsApp du membre :"
+            return "⏸️ *PAUSE*\nTapez le *prénom* ou le *numéro* du membre :"
         elif t == "B":
             sess["etape"] = "echel_wa"
-            return "📅 *ÉCHELONNEMENT*\nEntrez le numéro WhatsApp du membre :"
+            return "📅 *ÉCHELONNEMENT*\nTapez le *prénom* ou le *numéro* du membre :"
         elif t == "C":
             sess["etape"] = "cession_wa"
-            return "🔄 *CESSION DE PLACE*\nEntrez le numéro WhatsApp du cédant :"
+            return "🔄 *CESSION DE PLACE*\nTapez le *prénom* ou le *numéro* du cédant :"
         elif t == "D":
             sess["etape"] = "exoner_wa"
-            return "✳️ *EXONÉRATION*\nEntrez le numéro WhatsApp du membre :"
+            return "✳️ *EXONÉRATION*\nTapez le *prénom* ou le *numéro* du membre :"
         elif t == "E":
             sess["etape"] = "exclus_wa"
-            return "🚫 *EXCLUSION*\nEntrez le numéro WhatsApp du membre :"
+            return "🚫 *EXCLUSION*\nTapez le *prénom* ou le *numéro* du membre :"
         return "❌ Tapez A, B, C, D, E ou 0."
 
     # ── Pause ──────────────────────────────────────────────────────────────
     elif sess.get("etape") == "pause_wa":
         num  = normaliser_numero(texte)
         conn = get_conn()
-        m, refus = _membre_de_la_tontine(conn, num, tid, tnom)
+        m, refus = _membre_de_la_tontine(conn, texte, tid, tnom)
         release_conn(conn)
         if not m:
             return refus
+        num = m["whatsapp"]   # l'identifiant réel (tg:… pour Telegram), pas la saisie
         sess["data"].update({"cas_mbr_id": m["id"], "cas_mbr_nom": m["nom_complet"], "cas_wa": num})
         sess["etape"] = "pause_date"
         return f"👤 *{m['nom_complet']}*\nEntrez la *date de reprise* (format: JJ/MM/AAAA) :"
@@ -1193,10 +1238,11 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     elif sess.get("etape") == "echel_wa":
         num  = normaliser_numero(texte)
         conn = get_conn()
-        m, refus = _membre_de_la_tontine(conn, num, tid, tnom)
+        m, refus = _membre_de_la_tontine(conn, texte, tid, tnom)
         release_conn(conn)
         if not m:
             return refus
+        num = m["whatsapp"]   # l'identifiant réel (tg:… pour Telegram), pas la saisie
         sess["data"].update({"cas_mbr_id": m["id"], "cas_mbr_nom": m["nom_complet"], "cas_wa": num})
         sess["etape"] = "echel_config"
         return (
@@ -1228,22 +1274,29 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     elif sess.get("etape") == "cession_wa":
         num  = normaliser_numero(texte)
         conn = get_conn()
-        m, refus = _membre_de_la_tontine(conn, num, tid, tnom)
+        m, refus = _membre_de_la_tontine(conn, texte, tid, tnom)
         release_conn(conn)
         if not m:
             return refus
+        num = m["whatsapp"]   # l'identifiant réel (tg:… pour Telegram), pas la saisie
         sess["data"].update({"cas_mbr_id": m["id"], "cas_mbr_nom": m["nom_complet"]})
         sess["etape"] = "cession_cessionnaire"
-        return f"👤 Cédant : *{m['nom_complet']}*\nEntrez le numéro du *bénéficiaire* (cessionnaire) :"
+        return f"👤 Cédant : *{m['nom_complet']}*\nTapez le *prénom* ou le *numéro* du *bénéficiaire* (cessionnaire) :"
 
     elif sess.get("etape") == "cession_cessionnaire":
         num2 = normaliser_numero(texte)
         conn = get_conn()
-        m2, _ = _membre_de_la_tontine(conn, num2, tid, tnom)
+        m2, refus2 = _membre_de_la_tontine(conn, texte, tid, tnom)
         if not m2:
             release_conn(conn)
+            if refus2 and refus2.startswith("❓"):        # plusieurs membres : l'admin précise
+                return refus2
             return f"❌ Le bénéficiaire doit d'abord être membre de {tnom} (option 11 pour l'ajouter)."
+        num2 = m2["whatsapp"]   # l'identifiant réel (tg:… pour Telegram), pas la saisie
         d    = sess["data"]
+        if m2["id"] == d.get("cas_mbr_id"):
+            release_conn(conn)
+            return "❌ Le bénéficiaire doit être un autre membre que le cédant."
         t_db = fetchone(conn, "SELECT cycle_actuel FROM tontines WHERE id=%s", (tid,))
         # Le retrait prime sur le soupçon : un tour bloqué ou approuvé non versé est libéré
         # (Cede), jamais transmis au cessionnaire : ni interception, ni versement sur l'accord
@@ -1276,10 +1329,11 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     elif sess.get("etape") == "exoner_wa":
         num  = normaliser_numero(texte)
         conn = get_conn()
-        m, refus = _membre_de_la_tontine(conn, num, tid, tnom)
+        m, refus = _membre_de_la_tontine(conn, texte, tid, tnom)
         release_conn(conn)
         if not m:
             return refus
+        num = m["whatsapp"]   # l'identifiant réel (tg:… pour Telegram), pas la saisie
         sess["data"].update({"cas_mbr_id": m["id"], "cas_mbr_nom": m["nom_complet"], "cas_wa": num})
         sess["etape"] = "exoner_type"
         return (
@@ -1326,10 +1380,11 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     elif sess.get("etape") == "exclus_wa":
         num  = normaliser_numero(texte)
         conn = get_conn()
-        m, refus = _membre_de_la_tontine(conn, num, tid, tnom)
+        m, refus = _membre_de_la_tontine(conn, texte, tid, tnom)
         release_conn(conn)
         if not m:
             return refus
+        num = m["whatsapp"]   # l'identifiant réel (tg:… pour Telegram), pas la saisie
         sess["data"].update({"cas_mbr_id": m["id"], "cas_mbr_nom": m["nom_complet"], "cas_wa": num})
         sess["etape"] = "exclus_raison"
         return (
@@ -1374,7 +1429,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         sess["etape"] = "saisie_caution_wa"
         return (
             "🔒 *SAISIE CAUTION FUGITIF*\n\n"
-            "Entrez le numéro WhatsApp du fugitif :"
+            "Tapez le *prénom* ou le *numéro* du fugitif :"
         )
 
     elif sess.get("etape") == "saisie_caution_wa":
@@ -1383,10 +1438,11 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             return "❌ Annulé."
         num  = normaliser_numero(texte)
         conn = get_conn()
-        m, refus = _membre_de_la_tontine(conn, num, tid, tnom, inclure_partis=True)
+        m, refus = _membre_de_la_tontine(conn, texte, tid, tnom, inclure_partis=True)
         if not m:
             release_conn(conn)
             return refus
+        num = m["whatsapp"]   # l'identifiant réel (tg:… pour Telegram), pas la saisie
         caution = fetchone(conn,
             "SELECT id, montant FROM cautions_garantie "
             "WHERE membre_id=%s AND tontine_id=%s AND statut='Bloquee'",
@@ -1679,19 +1735,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         col   = sess["data"]["heure_col"]
         label = sess["data"]["heure_label"]
 
-        # Ouverture/Rappel/Bouffage sont déclenchés par des jobs cron HORAIRES
-        # (notifier_prochain_bouffage, rappel_ouverture, rappel_non_cotisants)
-        # qui comparent l'heure configurée à datetime.now().strftime("%H:00") —
-        # une minute ≠ 00 ne matchera JAMAIS et le déclenchement ne se produira
-        # silencieusement jamais. Seule heure_limite tolère des minutes libres
-        # (comparée en continu, pas via un cron horaire).
-        _COLONNES_HEURE_PLEINE = {"heure_ouverture", "heure_rappel", "heure_bouffage"}
-        if col in _COLONNES_HEURE_PLEINE and m != 0:
-            return (
-                f"❌ *{label}* se déclenche par un job qui tourne une fois par "
-                f"heure — les minutes doivent être *:00* (ex: *{h:02d}:00*).\n\n"
-                f"Entrez une autre heure ou tapez *0* pour annuler."
-            )
+        # Les heures se règlent à la minute : les tâches passent toutes les 5 minutes
+        # et déclenchent une fois par jour à la première exécution après l'heure réglée.
 
         # Validation logique des heures entre elles
         conn  = get_conn()
@@ -1716,8 +1761,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             erreur_logique = "Le rappel doit être *après* l'ouverture."
         elif heures["heure_rappel"] >= heures["heure_limite"]:
             erreur_logique = "Le rappel doit être *avant* la limite de cotisation."
-        elif heures["heure_bouffage"] <= heures["heure_limite"]:
-            erreur_logique = "Le bouffage doit être *après* la limite de cotisation."
+        # Pas de contrainte bouffage / limite : le bouffage du jour se verse avant la limite
+        # (les impayés comptent jusqu'à la veille), comme les heures par défaut 17:00 / 18:00.
 
         if erreur_logique:
             release_conn(conn)
@@ -1725,7 +1770,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"❌ *Incohérence d'horaires*\n\n"
                 f"{erreur_logique}\n\n"
                 f"Ordre requis :\n"
-                f"  Ouverture < Rappel < Limite < Bouffage\n\n"
+                f"  Ouverture < Rappel < Limite\n\n"
                 f"Entrez une autre heure ou tapez *0* pour annuler."
             )
 
@@ -2171,13 +2216,26 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     # ── Commande KICK — retirer un membre du groupe ───────────────────────
     # Admin tape : KICK +237XXXXXXXXX  ou  KICK +237XXXXXXXXX raison
     if texte.upper().startswith("KICK ") and sess["etape"] == "menu":
-        parts    = texte.strip().split(None, 2)
-        if len(parts) < 2:
+        reste    = texte.strip()[4:].strip()
+        if not reste:
             return "❌ Format : *KICK +2376XXXXXXXX* ou *KICK +2376XXXXXXXX raison*"
-        num      = normaliser_numero(parts[1])
-        raison   = parts[2] if len(parts) > 2 else "Retiré par l'admin"
+        # Le numéro peut contenir des espaces (« +237 6921 00606 ») ; sinon le premier mot
+        # est un prénom.
+        # Numéro camerounais (9 chiffres commençant par 6, indicatif facultatif) : une raison
+        # qui commence par un chiffre n'est jamais avalée dans le numéro.
+        m_num    = re.match(r"^(\+?\s*(?:237\s*)?6(?:\s*[0-9]){8})(?:\s+(.*))?$", reste)
+        saisie, raison = (m_num.group(1), m_num.group(2)) if m_num else (reste.split(None, 1) + [None])[:2]
+        raison   = raison or "Retiré par l'admin"
         conn     = get_conn()
-        membre, _ = _membre_de_la_tontine(conn, num, tid, tnom, inclure_partis=True)   # nom et DM : membres de ce groupe
+        membre, refus = _membre_de_la_tontine(conn, saisie, tid, tnom, inclure_partis=True)   # nom et DM : membres de ce groupe
+        if not m_num and not membre:       # un prénom inconnu ou ambigu : rien à retirer
+            release_conn(conn)
+            return refus
+        num      = membre["whatsapp"] if membre else normaliser_numero(saisie)
+        if est_telegram(num):
+            release_conn(conn)
+            return (f"❌ *{membre['nom_complet']}* est inscrit par Telegram : retirez-le directement "
+                    f"dans le groupe Telegram (le retrait automatique ne marche que sur WhatsApp).")
         tontine  = fetchone(conn,
             "SELECT whatsapp_groupe, bot_est_admin, nom FROM tontines WHERE id=%s", (tid,))
         release_conn(conn)

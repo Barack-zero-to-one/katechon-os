@@ -16,6 +16,7 @@ import time as time_module
 
 import psycopg2
 from datetime import datetime, timedelta
+from datetime import time as _heure_du_jour
 
 from katechon.core.audit import log_audit
 from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn
@@ -360,13 +361,15 @@ def notifier_prochain_bouffage():
       3. DM au bénéficiaire pour lui demander son numéro MM
       4. DM à l'admin avec le montant exact à virer
     """
-    heure_now = datetime.now().strftime("%H:00")
     today     = datetime.now().date()
     conn      = get_conn()
     try:
-        tontines  = fetchall(conn,
-            "SELECT * FROM tontines WHERE statut='Active' AND heure_bouffage=%s",
-            (heure_now,))
+        # Heure réglée à la minute, rattrapée dans la fenêtre (PC en veille), une passe par jour
+        # et par tontine (marqueur posé en fin de passe). Chaque tour ne se verse de toute façon
+        # qu'une fois (statut et verrou du passage).
+        tontines  = [t for t in fetchall(conn, """SELECT * FROM tontines WHERE statut='Active'
+                                                  AND bouffage_traite_le IS DISTINCT FROM CURRENT_DATE""")
+                     if _dans_la_fenetre(t.get("heure_bouffage"), FENETRE_BOUFFAGE_MIN)]
 
         for t in tontines:
             passage = fetchone(conn, """
@@ -461,6 +464,15 @@ def notifier_prochain_bouffage():
                             envoyer()
                         except Exception:
                             pass
+            # Une seule passe par jour et par tontine : les alertes (tour retenu, bloqué, approuvé,
+            # échec technique) ne se répètent pas toutes les 5 minutes. Une panne de base (raise
+            # plus haut) sort avant ce marqueur : la passe suivante reprend la tontine.
+            try:
+                q(conn, "UPDATE tontines SET bouffage_traite_le = CURRENT_DATE WHERE id=%s", (t["id"],))
+                conn.commit()
+            except Exception as e_marque:
+                conn.rollback()
+                log.error(f"❌ marqueur de bouffage tontine#{t['id']} : {e_marque}")
     finally:
         release_conn(conn)
 
@@ -853,17 +865,62 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
 
 
 
+# ── Heures réglées à la minute ───────────────────────────────────────────────
+# Les tâches passent toutes les 5 minutes. Une heure réglée (HH:MM) déclenche à la
+# première exécution qui suit, dans une fenêtre bornée : un PC qui s'est endormi à
+# l'heure pile rattrape au réveil, un bot relancé à 15 h n'annonce pas l'ouverture
+# de 5 h. Les rappels ne partent qu'une fois par jour (marqueur réservé par UPDATE
+# conditionnel) ; le bouffage n'en a pas besoin : un tour ne se verse qu'une fois.
+FENETRE_RAPPEL_MIN   = 60
+FENETRE_BOUFFAGE_MIN = 120
+
+_RESERVER_OUVERTURE = """UPDATE tontines SET ouverture_faite_le = CURRENT_DATE
+                         WHERE id=%s AND ouverture_faite_le IS DISTINCT FROM CURRENT_DATE"""
+_RESERVER_MATIN     = """UPDATE tontines SET rappel_matin_fait_le = CURRENT_DATE
+                         WHERE id=%s AND rappel_matin_fait_le IS DISTINCT FROM CURRENT_DATE"""
+_RESERVER_RAPPEL    = """UPDATE tontines SET rappel_fait_le = CURRENT_DATE
+                         WHERE id=%s AND rappel_fait_le IS DISTINCT FROM CURRENT_DATE"""
+
+
+def _heure_reglee_du_jour(hhmm, decalage_h: int = 0):
+    """L'heure réglée « HH:MM » (+ décalage) aujourd'hui, ou None (illisible, ou passée à demain)."""
+    try:
+        h, m = map(int, str(hhmm).strip().split(":"))
+        base = datetime.combine(datetime.now().date(), _heure_du_jour(h, m)) + timedelta(hours=decalage_h)
+    except (ValueError, TypeError):
+        return None
+    return base if base.date() == datetime.now().date() else None
+
+
+def _dans_la_fenetre(hhmm, minutes: int, decalage_h: int = 0) -> bool:
+    """L'heure réglée est passée, depuis moins de `minutes`."""
+    base = _heure_reglee_du_jour(hhmm, decalage_h)
+    maintenant = datetime.now()
+    return base is not None and base <= maintenant < base + timedelta(minutes=minutes)
+
+
+def _reserver_du_jour(conn, sql: str, tontine_id: int) -> bool:
+    """Réserve l'envoi du jour pour cette tontine : True une seule fois par jour."""
+    if q(conn, sql, (tontine_id,)).rowcount == 1:
+        conn.commit()
+        return True
+    conn.rollback()
+    return False
+
+
 def rappel_ouverture():
-    """Lancé toutes les heures — annonce l'ouverture des cotisations dans chaque groupe."""
-    heure_now = datetime.now().strftime("%H:00")
+    """Toutes les 5 minutes — annonce l'ouverture des cotisations, une fois par jour, à l'heure réglée."""
     conn      = get_conn()
     tontines  = fetchall(conn,
         """SELECT * FROM tontines
-           WHERE statut='Active' AND heure_ouverture=%s""",
-        (heure_now,))
+           WHERE statut='Active' AND ouverture_faite_le IS DISTINCT FROM CURRENT_DATE""")
     quand = date_longue(datetime.now().date())   # en français, quelle que soit la langue du serveur
     for t in tontines:
+        if not _dans_la_fenetre(t.get("heure_ouverture"), FENETRE_RAPPEL_MIN):
+            continue
         if not _est_jour_cotisation(t):
+            continue
+        if not _reserver_du_jour(conn, _RESERVER_OUVERTURE, t["id"]):
             continue
         # Récupérer le numéro de collecte de l'admin
         admin = fetchone(conn,
@@ -882,20 +939,22 @@ def rappel_ouverture():
 
 
 def rappel_matin():
-    """Rappel matin — heure_ouverture + 3h pour chaque tontine."""
-    heure_now = datetime.now().strftime("%H:00")
+    """Rappel matin — heure d'ouverture + 3 h, une fois par jour."""
     conn      = get_conn()
     tontines  = fetchall(conn,
-        "SELECT * FROM tontines WHERE statut='Active'")
+        """SELECT * FROM tontines
+           WHERE statut='Active' AND rappel_matin_fait_le IS DISTINCT FROM CURRENT_DATE""")
     for t in tontines:
-        try:
-            h_ouv          = int(t["heure_ouverture"].split(":")[0])
-            h_rappel_matin = f"{(h_ouv + 3) % 24:02d}:00"
-        except Exception:
-            h_rappel_matin = "08:00"
-        if heure_now != h_rappel_matin:
+        try:   # ouverture + 3 h, ramenée sur 24 h (une ouverture à 22:00 rappelle à 01:00)
+            h_o, m_o = map(int, str(t.get("heure_ouverture") or "05:00").split(":"))
+            h_matin = f"{(h_o + 3) % 24:02d}:{m_o:02d}"
+        except (ValueError, TypeError):
+            h_matin = "08:00"
+        if not _dans_la_fenetre(h_matin, FENETRE_RAPPEL_MIN):
             continue
         if not _est_jour_cotisation(t):
+            continue
+        if not _reserver_du_jour(conn, _RESERVER_MATIN, t["id"]):
             continue
         admin = fetchone(conn,
             "SELECT numero_collecte FROM admins_groupe WHERE tontine_id=%s AND numero_collecte IS NOT NULL LIMIT 1",
@@ -916,20 +975,21 @@ def rappel_matin():
 @healed()
 def rappel_non_cotisants():
     """
-    Lancé toutes les heures.
-    Pour chaque tontine dont heure_rappel = heure actuelle
-    → publie la liste des non-cotisants dans le groupe.
+    Toutes les 5 minutes : à l'heure de rappel réglée, une fois par jour,
+    publie la liste des non-cotisants dans le groupe.
     """
-    heure_now = datetime.now().strftime("%H:00")
     conn      = get_conn()
     tontines  = fetchall(conn,
         """SELECT * FROM tontines
-           WHERE statut='Active' AND heure_rappel=%s""",
-        (heure_now,))
+           WHERE statut='Active' AND rappel_fait_le IS DISTINCT FROM CURRENT_DATE""")
     now_str = datetime.now().strftime("%d/%m/%Y")
 
     for t in tontines:
+        if not _dans_la_fenetre(t.get("heure_rappel"), FENETRE_RAPPEL_MIN):
+            continue
         if not _est_jour_cotisation(t):
+            continue
+        if not _reserver_du_jour(conn, _RESERVER_RAPPEL, t["id"]):
             continue
         retards   = _get_retardataires(conn, t["id"])
         nb_actifs = fetchone(conn,
