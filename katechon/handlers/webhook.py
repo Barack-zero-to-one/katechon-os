@@ -47,6 +47,7 @@ from katechon.finance.paiement import (
     reference_deja_utilisee,
     screenshot_deja_utilise,
     screenshot_near_duplicate,
+    capture_proche_autre_membre,
 )
 from katechon.core.socle import (
     GREENAPI_WEBHOOK_SECRET,
@@ -60,7 +61,7 @@ from katechon.core.socle import (
     normaliser_numero,
 )
 from katechon.messaging.canal import MessageEntrant
-from katechon.messaging.whatsapp import OWNER_WA, wa_owner, wa_prive
+from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_owner, wa_prive
 from katechon.core.langue import langue_ou_fr
 from katechon.messaging.i18n import libelle, t as _t
 
@@ -520,11 +521,13 @@ def _tontine_du_message(conn, membre_id: int, group_id: str = ""):
     return r["tontine_id"] if r else None
 
 
-def _reclasser_fraudeur(conn, membre: dict, tontine_id: int, wa: str, preuve: str):
+def _reclasser_fraudeur(conn, membre: dict, tontine_id: int, wa: str, preuve: str,
+                        preuve_txt: str = "", date_orig: str = ""):
     """Reçu ou référence appartenant à un AUTRE membre : son tour passe à la dernière
     place encore à servir et prend la date de cette place (_reclasser_en_dernier).
     En dernière place, il a tout cotisé avant de toucher : il ne peut plus partir avec
-    l'argent des autres. Un membre déjà servi ne bouge pas (la fraude reste comptée)."""
+    l'argent des autres. Un membre déjà servi ne bouge pas (la fraude reste comptée).
+    `preuve_txt` : les empreintes à montrer au membre et à l'admin (_preuve_fausse_capture)."""
     try:
         r = _reclasser_en_dernier(conn, membre["id"], tontine_id)
         conn.commit()                          # libère le verrou d'ordre dans tous les cas
@@ -542,7 +545,11 @@ def _reclasser_fraudeur(conn, membre: dict, tontine_id: int, wa: str, preuve: st
               f"| bouffage {r['date_apres']}", wa)
     lang = langue_ou_fr(wa, conn)
     nouvelle = f"{r['date_apres']:%d/%m}" if r.get("date_apres") else _t("recu.date_a_confirmer", lang)
-    wa_prive(wa, _t("recu.refuse", lang, date=nouvelle))
+    if preuve_txt:
+        wa_prive(wa, _t("recu.refuse_preuve", lang, date=nouvelle, preuve=preuve_txt,
+                        date_orig=date_orig.replace(" à ", " at ") if lang == "en" else date_orig))
+    else:
+        wa_prive(wa, _t("recu.refuse", lang, date=nouvelle))
     t = fetchone(conn, "SELECT nom FROM tontines WHERE id=%s", (tontine_id,))
     admin = fetchone(conn, "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s LIMIT 1", (tontine_id,))
     if admin:
@@ -550,9 +557,85 @@ def _reclasser_fraudeur(conn, membre: dict, tontine_id: int, wa: str, preuve: st
             f"🚨 *REÇU D'UN AUTRE MEMBRE — {(t or {}).get('nom', '')}*\n\n"
             f"Membre : *{membre['nom_complet']}*\n"
             f"{preuve}.\n"
-            f"Son tour passe en fin de liste : position {r['position_avant']} → {r['position_apres']}, "
+            + (f"\n*Preuve :*\n{preuve_txt}\n\n" if preuve_txt else "")
+            + f"Son tour passe en fin de liste : position {r['position_avant']} → {r['position_apres']}, "
             f"nouvelle date *{nouvelle}*. Les membres qui le suivaient avancent d'un tour.\n\n"
             f"_Katechon OS — BADF Ltd_")
+    return r
+
+
+def _date_txt(d) -> str:
+    return f"{d:%d/%m à %H:%M}" if d else "?"
+
+
+def _preuve_fausse_capture(sha_envoye: str, original: dict, dh_envoye: str = "", ref: str = "") -> str:
+    """Les lignes de preuve, lisibles par tous : empreintes SHA-256 (16 premiers caractères),
+    empreintes visuelles et bits différents, ou référence de transaction déjà utilisée."""
+    lignes = []
+    if ref:
+        lignes.append(f"Référence de transaction : `{ref}`, déjà utilisée le {_date_txt(original.get('created_at'))}.")
+    elif original.get("hash") == sha_envoye:
+        lignes.append(f"Empreinte SHA-256 : identique à la capture du {_date_txt(original.get('created_at'))} : "
+                      f"`{sha_envoye[:16]}…`")
+    else:
+        lignes.append(f"Empreinte SHA-256 de la capture originale : `{(original.get('hash') or '')[:16]}…`")
+    if ref or original.get("hash") != sha_envoye:
+        lignes.append(f"Empreinte SHA-256 de la capture envoyée : `{sha_envoye[:16]}…`")
+    if not ref and original.get("hash") != sha_envoye and original.get("dhash") and dh_envoye:
+        d = si.hamming(int(original["dhash"], 16), int(dh_envoye, 16))
+        pl = "s" if d > 1 else ""
+        lignes.append(f"Empreinte visuelle : `{original['dhash']}` contre `{dh_envoye}`, "
+                      f"{d} bit{pl} différent{pl} sur 64.")
+    return "\n".join(lignes)
+
+
+def _ressemblance_admin(conn, proche: dict, sha_envoye: str, dh_envoye: str) -> str:
+    """Pour l'admin seulement : la capture d'un autre membre à laquelle celle-ci ressemble,
+    avec les empreintes. Jamais dans le groupe : deux vrais reçus du même opérateur peuvent
+    avoir la même empreinte visuelle, ce n'est pas une preuve (paiement.py)."""
+    victime = fetchone(conn, "SELECT nom_complet FROM membres WHERE id=%s", (proche.get("membre_id"),))
+    return (f"🔎 Ressemble à la capture envoyée par *{(victime or {}).get('nom_complet', '?')}* "
+            f"le {_date_txt(proche.get('created_at'))}.\n"
+            f"{_preuve_fausse_capture(sha_envoye, proche, dh_envoye)}\n"
+            f"Deux vrais reçus du même opérateur peuvent se ressembler : ce n'est pas une preuve à elle seule.\n\n")
+
+
+def _fausse_capture(conn, membre: dict, tontine_id: int, wa: str, original: dict,
+                    sha_envoye: str, dh_envoye: str = "", ref: str = ""):
+    """Preuve dure qu'une capture reprend le reçu d'un AUTRE membre (mêmes octets ou même
+    référence de transaction ; jamais la seule ressemblance visuelle) : fin de liste, et la preuve
+    au membre, à l'admin (avec le nom de la victime) et au groupe (sans ce nom).
+    La fraude est comptée par l'appelant, comme avant."""
+    victime = fetchone(conn, "SELECT nom_complet FROM membres WHERE id=%s", (original.get("membre_id"),))
+    nom_victime = (victime or {}).get("nom_complet") or "un autre membre"
+    date_orig = _date_txt(original.get("created_at"))
+    preuve_txt = _preuve_fausse_capture(sha_envoye, original, dh_envoye, ref)
+    motif = (f"Référence de transaction {ref} déjà utilisée par *{nom_victime}* le {date_orig}" if ref
+             else f"Capture d'écran déjà envoyée par *{nom_victime}* le {date_orig}")
+    r = _reclasser_fraudeur(conn, membre, tontine_id, wa, motif, preuve_txt=preuve_txt, date_orig=date_orig)
+    t = fetchone(conn, "SELECT nom, whatsapp_groupe FROM tontines WHERE id=%s", (tontine_id,)) or {}
+    if not r:
+        lang = langue_ou_fr(wa, conn)
+        wa_prive(wa, _t("recu.fausse_capture", lang, preuve=preuve_txt,
+                        date_orig=date_orig.replace(" à ", " at ") if lang == "en" else date_orig))
+        admin = fetchone(conn, "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s LIMIT 1", (tontine_id,))
+        if admin:
+            wa_prive(admin["whatsapp"],
+                f"🚨 *FAUSSE CAPTURE — {t.get('nom', '')}*\n\n"
+                f"Membre : *{membre['nom_complet']}*\n"
+                f"{motif}.\n\n*Preuve :*\n{preuve_txt}\n\n"
+                f"Capture refusée. Son tour ne bouge pas (déjà servi ou hors liste).\n\n"
+                f"_Katechon OS — BADF Ltd_")
+    if t.get("whatsapp_groupe"):
+        wa_groupe(t["whatsapp_groupe"],
+            f"🚨 *FAUSSE CAPTURE — {t.get('nom', '')}*\n\n"
+            f"La capture envoyée par *{membre['nom_complet']}* le {_date_txt(datetime.now())} "
+            f"reprend un reçu déjà envoyé par un autre membre le {date_orig}.\n\n"
+            f"*Preuve :*\n{preuve_txt}\n\n"
+            f"Capture refusée.{' Son tour passe en fin de liste.' if r else ''}\n\n"
+            f"_Katechon OS — BADF Ltd_")
+    log_audit("FAUSSE_CAPTURE_ANNONCEE",
+              f"Membre:{membre['id']} | {motif.replace('*', '')} | Sha:{sha_envoye[:16]}", wa)
     return r
 
 
@@ -606,11 +689,12 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
             incrementer_tentatives_fraude(membre["id"], "Screenshot recyclé")
             # Le reçu d'un AUTRE membre : fraude quasi certaine → fin de liste.
             # Son propre reçu renvoyé n'est jamais une raison de le déplacer.
-            proprio = fetchone(conn, "SELECT membre_id FROM screenshots_hash WHERE hash=%s", (img_hash,))
+            proprio = fetchone(conn, """SELECT hash, dhash, membre_id, created_at
+                                        FROM screenshots_hash WHERE hash=%s""", (img_hash,))
             if proprio and proprio["membre_id"] and proprio["membre_id"] != membre["id"]:
                 tid_fraude = _tontine_du_message(conn, membre["id"], group_id)
                 if tid_fraude:
-                    _reclasser_fraudeur(conn, membre, tid_fraude, wa, "Capture d'écran déjà envoyée par un autre membre")
+                    _fausse_capture(conn, membre, tid_fraude, wa, proprio, img_hash)
             return
 
         # Couche 2 — perceptual hash (dHash), signal SOUPLE : détecte le recyclage
@@ -643,6 +727,10 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
             if group_id:
                 wa_prive(wa, _t("recu.non_configuree", langue_ou_fr(wa, conn)))
             return
+
+        # Capture visuellement identique à celle d'un AUTRE membre de la tontine : preuve
+        # dure seulement avec un reçu de plus de 24 h (plus bas), sinon alerte admin.
+        proche_autre = capture_proche_autre_membre(conn, adhesion["tontine_id"], membre["id"], dh)
 
         # Calcul du montant attendu selon les places
         nb_places       = adhesion["nombre_places"] or 1
@@ -694,12 +782,11 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                         f"Référence de transaction *{ref_norm}* déjà utilisée — "
                         f"reçu recyclé rejeté automatiquement.\n\n"
                         f"_Katechon OS — BADF Ltd_")
-                proprio = fetchone(conn, """SELECT membre_id FROM references_transaction
+                proprio = fetchone(conn, """SELECT membre_id, created_at FROM references_transaction
                                             WHERE tontine_id=%s AND reference_norm=%s""",
                                    (adhesion["tontine_id"], ref_norm))
                 if proprio and proprio["membre_id"] and proprio["membre_id"] != membre["id"]:
-                    _reclasser_fraudeur(conn, membre, adhesion["tontine_id"], wa,
-                                        f"Référence de transaction {ref_norm} déjà utilisée par un autre membre")
+                    _fausse_capture(conn, membre, adhesion["tontine_id"], wa, proprio, img_hash, ref=ref_norm)
                 return
 
             # Règle v9.18 (DELAI_SCREENSHOT_HEURES = 24, « plus vieux que 24h → rejeté ») :
@@ -720,9 +807,12 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                         f"Membre : *{membre['nom_complet']}*\n"
                         f"Daté du : *{date_txt}*\n"
                         f"Refusé automatiquement : rien n'est enregistré.\n\n"
-                        f"_Katechon OS — BADF Ltd_")
+                        + (_ressemblance_admin(conn, proche_autre, img_hash, dh_hex) if proche_autre else "")
+                        + "_Katechon OS — BADF Ltd_")
                 log_audit("RECU_TROP_ANCIEN" if genre == "ancien" else "RECU_DATE_FUTURE",
-                          f"Membre:{membre['id']} Date:{date_txt}", wa)
+                          f"Membre:{membre['id']} Date:{date_txt}"
+                          + (f" | dHash à {proche_autre['distance']} bits de la capture #{proche_autre['id']} "
+                             f"du membre {proche_autre['membre_id']}" if proche_autre else ""), wa)
                 return
 
             # Vérification montant : comparaison avec montant attendu
@@ -801,6 +891,21 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                 )
             log_audit("OCR_ECHEC_MANUAL",
                       f"Membre:{membre['id']} Tontine:{adhesion['tontine_id']}", wa)
+
+        if proche_autre:
+            log_audit("SCREENSHOT_NEAR_DUP_AUTRUI",
+                      f"Membre:{membre['id']} dHash à {proche_autre['distance']} bits de la capture "
+                      f"#{proche_autre['id']} du membre {proche_autre['membre_id']}", wa)
+            admin_pa = fetchone(conn,
+                "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s LIMIT 1",
+                (adhesion["tontine_id"],))
+            if admin_pa:
+                wa_prive(admin_pa["whatsapp"],
+                    f"⚠️ *SCREENSHOT QUASI-IDENTIQUE À CELUI D'UN AUTRE MEMBRE — {adhesion['nom']}*\n\n"
+                    f"Membre : *{membre['nom_complet']}*\n"
+                    + _ressemblance_admin(conn, proche_autre, img_hash, dh_hex)
+                    + "Vérifiez la référence et le montant sur votre téléphone avant de confirmer.\n\n"
+                    "_Katechon OS — BADF Ltd_")
 
         # ── Limite : 1 screenshot par membre par période ─────────────────────
         # Détecte les soumissions multiples le même jour (Photoshop suspect)

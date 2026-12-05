@@ -23,6 +23,15 @@ FR_MEMBRE = {
                     "Ce reçu a déjà été utilisé par un autre membre.\n"
                     "Votre tour est déplacé en fin de liste : nouvelle date de bouffage *{date}*.\n\n"
                     f"{_PRO}"),
+    "recu.refuse_preuve": ("🚨 *Capture refusée*\n\n"
+                           "Cette capture reprend un reçu déjà envoyé par un autre membre le {date_orig}.\n\n"
+                           "*Preuve :*\n{preuve}\n\n"
+                           "Votre tour est déplacé en fin de liste : nouvelle date de bouffage *{date}*.\n\n"
+                           f"{_PRO}"),
+    "recu.fausse_capture": ("🚨 *Capture refusée*\n\n"
+                            "Cette capture reprend un reçu déjà envoyé par un autre membre le {date_orig}.\n\n"
+                            "*Preuve :*\n{preuve}\n\n"
+                            f"{_PRO}"),
     "recu.date_a_confirmer": "à confirmer par l'admin",
     "recu.non_inscrit": ("❓ Vous n'êtes pas encore enregistré.\n\n"
                          f"Tapez *menu* pour commencer votre inscription.\n\n{_PRO}"),
@@ -258,6 +267,15 @@ EN_MEMBRE = {
                     "This receipt has already been used by another member.\n"
                     "Your turn moves to the end of the list: new payout date *{date}*.\n\n"
                     f"{_PRO_EN}"),
+    "recu.refuse_preuve": ("🚨 *Screenshot refused*\n\n"
+                           "This screenshot reuses a receipt another member already sent on {date_orig}.\n\n"
+                           "*Proof:*\n{preuve}\n\n"
+                           "Your turn moves to the end of the list: new payout date *{date}*.\n\n"
+                           f"{_PRO_EN}"),
+    "recu.fausse_capture": ("🚨 *Screenshot refused*\n\n"
+                            "This screenshot reuses a receipt another member already sent on {date_orig}.\n\n"
+                            "*Proof:*\n{preuve}\n\n"
+                            f"{_PRO_EN}"),
     "recu.date_a_confirmer": "to be confirmed by the admin",
     "recu.non_inscrit": ("❓ You are not registered yet.\n\n"
                          f"Type *menu* to start your registration.\n\n{_PRO_EN}"),

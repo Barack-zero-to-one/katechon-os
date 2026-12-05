@@ -41,7 +41,7 @@ from katechon.messaging.style import SEP, carte_groupe, montants
 from katechon.finance.trust_graph import enregistrer_issue
 
 __all__ = ["cotisations_manquantes_du_cycle", "hash_screenshot", "screenshot_deja_utilise", "enregistrer_screenshot",
-    "reference_deja_utilisee", "enregistrer_reference", "screenshot_near_duplicate",
+    "reference_deja_utilisee", "enregistrer_reference", "screenshot_near_duplicate", "capture_proche_autre_membre",
     "MontantAberrantError", "enregistrer_cotisation_manuelle", "_incrementer_slip_cycle",
     "_reclasser_en_dernier", "_deplacer_dans_liste", "confirmer_cotisation", "rejeter_cotisation",
     "declencher_bouffage_manuel", "traiter_reponse_numero_bouffage", "_solder_versement",
@@ -148,6 +148,30 @@ def screenshot_near_duplicate(conn, membre_id: int, dh_int) -> bool:
         if si.est_near_duplicate(dh_int, autre):
             return True
     return False
+
+
+def capture_proche_autre_membre(conn, tontine_id: int, membre_id: int, dh_int):
+    """La capture d'un AUTRE membre de la même tontine la plus proche en dHash
+    (<= SEUIL bits), avec sa distance : dict(id, hash, dhash, membre_id, created_at,
+    distance), sinon None. Signal souple à lui seul (même modèle de reçu MoMo) :
+    l'appelant n'en fait une preuve dure qu'avec une autre preuve (reçu trop ancien)."""
+    if dh_int is None:
+        return None
+    rows = fetchall(conn,
+        """SELECT id, hash, dhash, membre_id, created_at FROM screenshots_hash
+           WHERE tontine_id=%s AND membre_id IS DISTINCT FROM %s
+             AND dhash IS NOT NULL AND dhash <> ''
+           ORDER BY created_at DESC LIMIT 500""",
+        (tontine_id, membre_id))
+    meilleure = None
+    for r in rows:
+        autre = si.hex_vers_int(r["dhash"])
+        if autre is None or not si.est_near_duplicate(dh_int, autre):
+            continue
+        d = si.hamming(dh_int, autre)
+        if meilleure is None or d < meilleure["distance"]:
+            meilleure = dict(r, distance=d)
+    return meilleure
 
 
 class MontantAberrantError(ValueError):
