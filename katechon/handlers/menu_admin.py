@@ -45,12 +45,14 @@ from katechon.core.socle import (
     msg_bouffage_a_regler,
     BouffageARegler,
     bouffage_a_regler,
+    cle_nom_liste,
     enregistrer_liste_passage,
     est_owner,
     get_tontines_admin,
     inscrire_dans_tontine,
     est_telegram,
     normaliser_numero,
+    resoudre_noms_liste,
     valider_numero_cameroun,
 )
 from katechon.finance.trust_graph import (
@@ -131,6 +133,43 @@ def _membre_de_la_tontine(conn, numero: str, tid: int, tnom: str, inclure_partis
                           f"Tapez le nom complet ou le numéro du membre.")
         return None, f"❌ Aucun membre « {brut} » dans {tnom}."
     return None, f"❌ Ce numéro n'est pas membre de {tnom}."
+
+
+def _resoudre_liste(tid: int, lignes: list) -> list:
+    """(nom tel qu'écrit, résolution) par nom distinct, dans l'ordre de la liste."""
+    conn = get_conn()
+    try:
+        res = resoudre_noms_liste(conn, tid, [e["nickname"] for e in lignes])
+    finally:
+        release_conn(conn)
+    vus, sortie = set(), []
+    for e in lignes:
+        cle = cle_nom_liste(e["nickname"])
+        if cle in res and cle not in vus:
+            vus.add(cle)
+            sortie.append((e["nickname"].strip(), res[cle]))
+    return sortie
+
+
+def _comptes_relies(tid: int, lignes: list) -> str:
+    """Bloc de relecture : le compte que chaque nom recevra si l'admin répond OUI."""
+    lignes_txt = []
+    for nom, r in _resoudre_liste(tid, lignes):
+        if r["etat"] == "lie":
+            txt = f"  {nom} → {r['canal']} {r['masque'] or ''}".rstrip()
+            if r["non_finalise"]:
+                txt += " ⚠️ inscription non finalisée"
+        elif r["etat"] == "ambigu":
+            txt = (f"  {nom} → ⚠️ {r['nb']} membres portent ce nom, non relié : "
+                   "écrivez le nom complet dans la liste")
+        else:
+            txt = f"  {nom} → pas encore inscrit, relié quand il s'inscrit par son prénom"
+        lignes_txt.append(txt)
+    return ("👥 *Comptes reliés :*\n" + "\n".join(lignes_txt) + "\n\n") if lignes_txt else ""
+
+
+def _noms_ambigus(tid: int, lignes: list) -> list:
+    return [nom for nom, r in _resoudre_liste(tid, lignes) if r["etat"] == "ambigu"]
 
 
 def kick_membre_si_bot_admin(membre_id: int, tontine_id: int, raison: str = "") -> bool:
@@ -514,6 +553,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"{'📅 ' + e['date_bouffage'] if e['date_bouffage'] else '⚠️ date invalide'}"
                 for e in lignes_parsees)
             return (f"📋 *Voici la liste que j'ai comprise :*\n🏦 Tontine : *{tnom}*\n\n{relue}\n\n"
+                    f"{_comptes_relies(tid, lignes_parsees)}"
                     "C'est bien ça ?\nRépondez *OUI* pour l'enregistrer, ou *NON* pour la corriger.")
 
         if not lignes_parsees:
@@ -600,9 +640,17 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         recap = "\n".join(recap_lignes)
 
         avertissement = ""
-        if nb_non_lies > 0:
-            avertissement = (
-                f"\n\n⚠️ *{nb_non_lies} nom(s) non liés à un membre enregistré.*\n"
+        ambigus = _noms_ambigus(tid, lignes_parsees)
+        if ambigus:
+            avertissement += (f"\n\n⚠️ *{len(ambigus)} nom(s) portés par plusieurs membres, non reliés :* "
+                              f"{', '.join(ambigus)}\nÉcrivez le nom complet dans la liste et renvoyez-la.")
+        # Les lignes d'un nom ambigu sont comptées à part : ces membres sont déjà inscrits.
+        cles_ambigues = {cle_nom_liste(n) for n in ambigus}
+        nb_non_inscrits = nb_non_lies - sum(1 for e in lignes_parsees
+                                            if cle_nom_liste(e["nickname"]) in cles_ambigues)
+        if nb_non_inscrits > 0:
+            avertissement += (
+                f"\n\n⚠️ *{nb_non_inscrits} nom(s) non liés à un membre enregistré.*\n"
                 f"Ces membres devront s'enrôler via *menu* en DM pour être liés.\n"
                 f"Ils apparaîtront dans la liste mais ne recevront pas de DM "
                 f"automatique tant qu'ils ne sont pas enrôlés."
