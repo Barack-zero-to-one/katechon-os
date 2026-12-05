@@ -166,10 +166,13 @@ _FR = {
         "_Katechon OS — BADF Ltd_"
     ),
     "membre.erreur_paiement": "❌ Erreur paiement. Contactez un admin.",
-    "membre.signalement": "🎧 *SERVICE CLIENT*\nDécrivez votre problème en détail :",
+    "membre.signalement": ("🎧 *SERVICE CLIENT*\n"
+                           "Écrivez votre message en une fois : il sera enregistré pour le service client.\n"
+                           "_Tapez *0* pour annuler._"),
+    "membre.signalement_annule": "↩️ Annulé, rien n'a été envoyé au service client.\n_Tapez *menu*_",
     "membre.signalement_erreur": ("❌ Votre message n'a pas pu être enregistré. "
                                   "Réessayez dans un instant en le renvoyant ici."),
-    "membre.signalement_ok": ("✅ Votre message a été transmis au *service client Katechon OS*. "
+    "membre.signalement_ok": ("✅ *Réclamation n°{num}* enregistrée pour le *service client Katechon OS*. "
                               "Réponse sous 24h.\n_Tapez *menu*_"),
     "membre.tg_momo_intro": (
         "📱 *Numéro Mobile Money de retrait*\n"
@@ -396,10 +399,13 @@ _EN = {
         "_Katechon OS — BADF Ltd_"
     ),
     "membre.erreur_paiement": "❌ Payment error. Contact an admin.",
-    "membre.signalement": "🎧 *CUSTOMER SERVICE*\nDescribe your problem in detail:",
+    "membre.signalement": ("🎧 *CUSTOMER SERVICE*\n"
+                           "Write your message in one go: it will be recorded for customer service.\n"
+                           "_Type *0* to cancel._"),
+    "membre.signalement_annule": "↩️ Cancelled, nothing was sent to customer service.\n_Type *menu*_",
     "membre.signalement_erreur": ("❌ Your message could not be recorded. "
                                   "Try again in a moment by sending it here."),
-    "membre.signalement_ok": ("✅ Your message has been sent to *Katechon OS customer service*. "
+    "membre.signalement_ok": ("✅ *Complaint no. {num}* recorded for *Katechon OS customer service*. "
                               "Answer within 24h.\n_Type *menu*_"),
     "membre.tg_momo_intro": (
         "📱 *Mobile Money payout number*\n"

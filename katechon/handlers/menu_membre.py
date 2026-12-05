@@ -191,8 +191,19 @@ def traiter_menu_membre(wa: str, texte: str, est_media: bool = False) -> str:
         traiter_kyc(wa, texte, est_media)
         return ""
 
-    # ── Commandes naturelles (rang/caution en langage naturel) ────────────
     texte_lower = texte.lower()
+
+    # ── Service client en cours : le message est la réclamation ──────────
+    # Placé avant les raccourcis : une plainte qui parle de « caution » ou de « rang »
+    # est une plainte, jamais une question. « menu » ou « 0 » annulent, et le disent.
+    if (_sessions_membre.get(wa) or {}).get("etape") == "signalement" \
+            and session_valide(_sessions_membre, wa) and texte_lower in ("menu", "0"):
+        _sessions_membre[wa] = {"etape": "menu", "data": {}, "ts": time_module.time()}
+        return t("membre.signalement_annule", lang)
+    if (_sessions_membre.get(wa) or {}).get("etape") == "signalement" and session_valide(_sessions_membre, wa):
+        texte_lower = ""          # aucun raccourci : on descend jusqu'à l'étape « signalement »
+
+    # ── Commandes naturelles (rang/caution en langage naturel) ────────────
     if any(kw in texte_lower for kw in
            ("mon rang", "numéro combien", "je suis combien", "ma position",
             "c'est quand mon tour", "quand mon tour")):
@@ -409,14 +420,14 @@ def traiter_menu_membre(wa: str, texte: str, est_media: bool = False) -> str:
         # Service client : enregistrée en base et dans logs/reclamations.csv, jamais
         # envoyée en message (le dispositif ne dépend pas d'un owner).
         try:
-            enregistrer_reclamation(membre["id"], wa, membre["nom_complet"], tontines, texte)
+            num_reclamation = enregistrer_reclamation(membre["id"], wa, membre["nom_complet"], tontines, texte)
         except Exception as e:
             # Jamais « transmis » si rien n'est enregistré : le membre peut renvoyer.
             log.error(f"❌ Réclamation de {wa} non enregistrée : {e}")
             return t("membre.signalement_erreur", lang)
         log_audit("SIGNALEMENT", nettoyer_reclamation(texte), wa)
         _sessions_membre.pop(wa, None)
-        return t("membre.signalement_ok", lang)
+        return t("membre.signalement_ok", lang, num=num_reclamation)
 
     # ── 9 : Changer numéro Mobile Money ──────────────────────────────────
     elif texte == "9" and sess["etape"] == "menu" and est_telegram(wa):

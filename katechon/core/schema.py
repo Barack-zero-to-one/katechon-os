@@ -512,6 +512,10 @@ def init_db():
         "ALTER TABLE tontines ADD COLUMN IF NOT EXISTS liste_demandee_le TIMESTAMPTZ",
         "ALTER TABLE tontines ADD COLUMN IF NOT EXISTS liste_relancee_le TIMESTAMPTZ",
         "ALTER TABLE tontines ADD COLUMN IF NOT EXISTS inscription_relancee_le DATE",
+        "ALTER TABLE tontines ADD COLUMN IF NOT EXISTS ouverture_faite_le DATE",
+        "ALTER TABLE tontines ADD COLUMN IF NOT EXISTS rappel_matin_fait_le DATE",
+        "ALTER TABLE tontines ADD COLUMN IF NOT EXISTS rappel_fait_le DATE",
+        "ALTER TABLE tontines ADD COLUMN IF NOT EXISTS bouffage_traite_le DATE",
         # Réclamations du service client (menu membre, option 8) : enregistrées ici et
         # dans logs/reclamations.csv, jamais envoyées en message à un owner.
         """CREATE TABLE IF NOT EXISTS reclamations (
