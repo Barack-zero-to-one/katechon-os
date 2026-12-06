@@ -504,7 +504,7 @@ def confirmer_cotisation(conn, cotis_id: int, admin_wa: str) -> dict:
             calc_ira  = calculer_ira_mise(mise, soumis_dt, dt_echeance)
             montant_ira = calc_ira["ira"]
             motif_ira = (
-                f"Retard cotisation — payé {soumis_dt.strftime('%d/%m %H:%M')} "
+                f"Retard cotisation, payé {soumis_dt.strftime('%d/%m %H:%M')} "
                 f"> échéance {dt_echeance.strftime('%d/%m %H:%M')} "
                 f"| J+{calc_ira['jours_retard']}"
                 + (" | plafond 50%" if calc_ira["plafonnee"] else "")
@@ -745,7 +745,7 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
     detail = deductions_detail if deductions_detail else montants(
         [("Cagnotte brute", montant_brut), ("Caution", -caution)], ("NET À VIRER", montant_net))
     wa_admins_tontine(tontine_id,
-        f"🔔 *BOUFFAGE EN COURS — {tontine['nom']}*\n"
+        f"🔔 *BOUFFAGE EN COURS, {tontine['nom']}*\n"
         f"{SEP}\n\n"
         f"Bénéficiaire : *{membre['nom_complet']}*\n\n"
         f"📊 *DÉCOMPTE FINANCIER :*\n"
@@ -756,7 +756,7 @@ def declencher_bouffage_manuel(conn, membre_id: int, tontine_id: int,
            f"En attente du numéro Mobile Money...\n"
            f"⏱ Délai : 2 heures\n\n")
         +
-        f"_Katechon OS — BADF Ltd_"
+        f"_Katechon OS, BADF Ltd_"
     )
 
     log_audit("BOUFFAGE_DECLENCHE",
@@ -845,7 +845,7 @@ def traiter_reponse_numero_bouffage(wa: str, texte: str, membre: dict):
                   f"{numero} ({operateur})", wa)
 
         wa_admins_tontine(bouffage["tontine_id"],
-            f"💸 *NUMÉRO REÇU — {bouffage['tontine_nom']}*\n"
+            f"💸 *NUMÉRO REÇU, {bouffage['tontine_nom']}*\n"
             f"{SEP}\n\n"
             f"Bénéficiaire : *{membre['nom_complet']}*\n"
             + montants([(f"Net bouffage #{r['id']}", r["montant_net"]) for r in regles]) + "\n"
@@ -853,7 +853,7 @@ def traiter_reponse_numero_bouffage(wa: str, texte: str, membre: dict):
             f"Effectuez le virement, puis tapez :\n"
             f"*admin {bouffage['tontine_nom']}* puis "
             + " et ".join(f"*BOUFFAGE_VIRE {r['id']}*" for r in regles) + "\n\n"
-            f"_Katechon OS — BADF Ltd_"
+            f"_Katechon OS, BADF Ltd_"
         )
         return _t("bouf.numero_ok", langue_ou_fr(wa, conn), numero=numero)
     finally:
@@ -1008,9 +1008,9 @@ def _rapport_ponctualite_cycle(conn, tontine_id: int, cycle: int) -> dict:
         return f"*{titre}* ({len(lst)})\n{lignes}\n"
 
     rapport_txt = (
-        _bloc("Parfaits — 0 retard", "🏅", parfaits)
-        + _bloc("Mulligan consommé — 1 retard toléré", "🎟️", mulligan)
-        + _bloc("Éjectés — 2+ retards", "❌", ejectes)
+        _bloc("Parfaits, 0 retard", "🏅", parfaits)
+        + _bloc("Mulligan consommé, 1 retard toléré", "🎟️", mulligan)
+        + _bloc("Éjectés, 2+ retards", "❌", ejectes)
         + _bloc("Non liés (nickname seul)", "🔗", non_lies)
     ) or "   (aucune donnée de ponctualité ce cycle)\n"
 
@@ -1142,7 +1142,7 @@ def _verifier_fin_cycle(conn, tontine_id: int):
         "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s", (tontine_id,))
     for adm in admins:
         msg = (
-            f"🎉 *CYCLE {nb_cycles} TERMINÉ — {tontine['nom']}*\n"
+            f"🎉 *CYCLE {nb_cycles} TERMINÉ, {tontine['nom']}*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"Tous les membres ont bouffé. Le cycle {nb_cycles} est clôturé.\n\n"
         )
@@ -1151,11 +1151,11 @@ def _verifier_fin_cycle(conn, tontine_id: int):
             msg += (
                 f"📊 *PONCTUALITÉ DU CYCLE*\n"
                 f"{rap['rapport_txt']}\n"
-                f"🔄 *ORDRE PROPOSÉ — prochain cycle*\n"
-                f"_(parfaits promus en tête — proposition, vous restez juge)_\n"
+                f"🔄 *ORDRE PROPOSÉ POUR LE PROCHAIN CYCLE*\n"
+                f"_(parfaits promus en tête : c'est une proposition, vous restez juge)_\n"
                 f"{rap['propose_txt']}\n\n"
                 f"💡 Le classement s'applique si vous lancez *NOUVEAU_CYCLE*. "
-                f"Vous pouvez l'ajuster ensuite (option *modifier la liste*) — "
+                f"Vous pouvez l'ajuster ensuite (option *modifier la liste*), "
                 f"toute modification est tracée.\n\n"
             )
         msg += (
@@ -1163,13 +1163,13 @@ def _verifier_fin_cycle(conn, tontine_id: int):
             f"  1. Tapez *admin {tontine['nom']}*\n"
             f"  2. Puis tapez *NOUVEAU_CYCLE* pour repartir avec les mêmes membres\n"
             f"     ou *CLOTURER* pour clôturer définitivement cette tontine\n\n"
-            f"_Katechon OS — BADF Ltd_"
+            f"_Katechon OS, BADF Ltd_"
         )
         wa_prive(adm["whatsapp"], msg)
 
     # Notifier le owner
     wa_owner(
-        f"✅ *FIN DE CYCLE — {tontine['nom']}*\n"
+        f"✅ *FIN DE CYCLE, {tontine['nom']}*\n"
         f"Cycle {nb_cycles} | {nb_membres} membres | "
         f"En attente de décision admin."
     )
@@ -1342,7 +1342,7 @@ def demarrer_nouveau_cycle(tontine_id: int, admin_wa: str) -> str:
 
         release_conn(conn)
         return (
-            f"✅ *Cycle {nouveau_cycle} lancé — {tontine['nom']}*\n\n"
+            f"✅ *Cycle {nouveau_cycle} lancé, {tontine['nom']}*\n\n"
             f"▪ {nb_membres} membres dans le cycle\n"
             f"▪ {len(cautions)} caution(s) libérée(s)\n"
             f"▪ Groupe notifié\n\n"
@@ -1619,7 +1619,7 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
         # Fugitif a déjà tout cotisé — caution va à BADF
         reliquat = montant_caution
         compense = 0
-        note = "Toutes cotisations honorées — caution intégralement reversée à BADF"
+        note = "Toutes cotisations honorées, caution intégralement reversée à BADF"
     elif montant_caution >= montant_du:
         # Caution couvre toutes les cotisations manquantes
         compense = montant_du
@@ -1634,8 +1634,8 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
         q(conn, """INSERT INTO dettes_ira (membre_id, tontine_id, montant, motif)
                    VALUES (%s,%s,%s,%s)""",
           (membre_id, tontine_id, dette_residuelle,
-           f"Dette résiduelle post-fugue — caution insuffisante"))
-        note = (f"Caution partielle — couvre {montant_caution:,} FCFA sur "
+           f"Dette résiduelle post-fugue, caution insuffisante"))
+        note = (f"Caution partielle, couvre {montant_caution:,} FCFA sur "
                 f"{montant_du:,} FCFA dus. Dette résiduelle : {dette_residuelle:,} FCFA")
 
     # Créditer le groupe si compensation
@@ -1646,7 +1646,7 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
                     type_transaction, statut, reference)
                    VALUES (%s,%s,%s,%s,'Remboursement','Confirmee',%s)""",
           (membre_id, tontine_id, compense, compense,
-           f"Compensation caution fugitif — {membre['nom_complet']}"))
+           f"Compensation caution fugitif, {membre['nom_complet']}"))
 
     # Reliquat → dettes BADF (crédite BADF)
     if reliquat > 0:
@@ -1667,7 +1667,7 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
 
     # Notifier les admins
     wa_admins_tontine(tontine_id,
-        f"🔒 *CAUTION SAISIE — {tontine['nom']}*\n"
+        f"🔒 *CAUTION SAISIE, {tontine['nom']}*\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
         f"Membre    : *{membre['nom_complet']}*\n"
         f"Caution   : *{montant_caution:,} FCFA*\n"
@@ -1676,7 +1676,7 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
         f"  ▪ Compensation groupe : *{compense:,} FCFA*\n"
         f"  ▪ Reversé à BADF      : *{reliquat:,} FCFA*\n\n"
         f"_{note}_\n\n"
-        f"_Katechon OS — BADF Ltd_"
+        f"_Katechon OS, BADF Ltd_"
     )
 
     # Notifier le fugitif
@@ -1686,7 +1686,7 @@ def saisir_caution_et_compenser_groupe(conn, membre_id: int, tontine_id: int,
            compense=compense, reliquat=reliquat)
         + (_t("caution.saisie_reste", lang, reste=montant_du - montant_caution)
            if montant_du > montant_caution else "") +
-        "_KATECHON OS — BADF Ltd_"
+        "_KATECHON OS, BADF Ltd_"
     )
 
     return {
@@ -1757,10 +1757,10 @@ def verifier_et_liberer_cautions():
 
             # Notifier l'admin
             wa_admins_tontine(c["tontine_id"],
-                f"🔓 *CAUTION À LIBÉRER — {c['tontine_nom']}*\n\n"
+                f"🔓 *CAUTION À LIBÉRER, {c['tontine_nom']}*\n\n"
                 f"Le membre *{c['nom_complet']}* a honoré toutes ses cotisations.\n"
                 f"Veuillez lui reverser sa caution : *{c['montant']:,} FCFA*\n\n"
-                f"_Katechon OS — BADF Ltd_"
+                f"_Katechon OS, BADF Ltd_"
             )
 
             log_audit("CAUTION_LIBEREE_AUTO",

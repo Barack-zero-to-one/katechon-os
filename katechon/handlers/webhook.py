@@ -554,13 +554,13 @@ def _reclasser_fraudeur(conn, membre: dict, tontine_id: int, wa: str, preuve: st
     admin = fetchone(conn, "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s LIMIT 1", (tontine_id,))
     if admin:
         wa_prive(admin["whatsapp"],
-            f"🚨 *REÇU D'UN AUTRE MEMBRE — {(t or {}).get('nom', '')}*\n\n"
+            f"🚨 *REÇU D'UN AUTRE MEMBRE, {(t or {}).get('nom', '')}*\n\n"
             f"Membre : *{membre['nom_complet']}*\n"
             f"{preuve}.\n"
             + (f"\n*Preuve :*\n{preuve_txt}\n\n" if preuve_txt else "")
             + f"Son tour passe en fin de liste : position {r['position_avant']} → {r['position_apres']}, "
             f"nouvelle date *{nouvelle}*. Les membres qui le suivaient avancent d'un tour.\n\n"
-            f"_Katechon OS — BADF Ltd_")
+            f"_Katechon OS, BADF Ltd_")
     return r
 
 
@@ -621,19 +621,19 @@ def _fausse_capture(conn, membre: dict, tontine_id: int, wa: str, original: dict
         admin = fetchone(conn, "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s LIMIT 1", (tontine_id,))
         if admin:
             wa_prive(admin["whatsapp"],
-                f"🚨 *FAUSSE CAPTURE — {t.get('nom', '')}*\n\n"
+                f"🚨 *FAUSSE CAPTURE DANS {t.get('nom', '')}*\n\n"
                 f"Membre : *{membre['nom_complet']}*\n"
                 f"{motif}.\n\n*Preuve :*\n{preuve_txt}\n\n"
                 f"Capture refusée. Son tour ne bouge pas (déjà servi ou hors liste).\n\n"
-                f"_Katechon OS — BADF Ltd_")
+                f"_Katechon OS, BADF Ltd_")
     if t.get("whatsapp_groupe"):
         wa_groupe(t["whatsapp_groupe"],
-            f"🚨 *FAUSSE CAPTURE — {t.get('nom', '')}*\n\n"
+            f"🚨 *FAUSSE CAPTURE DANS {t.get('nom', '')}*\n\n"
             f"La capture envoyée par *{membre['nom_complet']}* le {_date_txt(datetime.now())} "
             f"reprend un reçu déjà envoyé par un autre membre le {date_orig}.\n\n"
             f"*Preuve :*\n{preuve_txt}\n\n"
             f"Capture refusée.{' Son tour passe en fin de liste.' if r else ''}\n\n"
-            f"_Katechon OS — BADF Ltd_")
+            f"_Katechon OS, BADF Ltd_")
     log_audit("FAUSSE_CAPTURE_ANNONCEE",
               f"Membre:{membre['id']} | {motif.replace('*', '')} | Sha:{sha_envoye[:16]}", wa)
     return r
@@ -747,12 +747,12 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                 (adhesion["tontine_id"],))
             if admin_nd:
                 wa_prive(admin_nd["whatsapp"],
-                    f"⚠️ *SCREENSHOT QUASI-IDENTIQUE — {adhesion['nom']}*\n\n"
+                    f"⚠️ *SCREENSHOT QUASI-IDENTIQUE, {adhesion['nom']}*\n\n"
                     f"Membre : *{membre['nom_complet']}*\n"
                     f"L'image ressemble fortement à un reçu déjà soumis "
                     f"(possible re-compression d'un ancien). Vérifiez la référence "
                     f"de transaction avant de confirmer.\n\n"
-                    f"_Katechon OS — BADF Ltd_")
+                    f"_Katechon OS, BADF Ltd_")
 
         # ── Lecture automatique du screenshot (OCR local Tesseract) ───────────
         lecture = lire_screenshot_mobile_money(image_bytes)
@@ -777,11 +777,11 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                     (adhesion["tontine_id"],))
                 if admin_r:
                     wa_prive(admin_r["whatsapp"],
-                        f"🚨 *RECYCLAGE BLOQUÉ — {adhesion['nom']}*\n\n"
+                        f"🚨 *RECYCLAGE BLOQUÉ, {adhesion['nom']}*\n\n"
                         f"Membre : *{membre['nom_complet']}*\n"
-                        f"Référence de transaction *{ref_norm}* déjà utilisée — "
+                        f"Référence de transaction *{ref_norm}* déjà utilisée : "
                         f"reçu recyclé rejeté automatiquement.\n\n"
-                        f"_Katechon OS — BADF Ltd_")
+                        f"_Katechon OS, BADF Ltd_")
                 proprio = fetchone(conn, """SELECT membre_id, created_at FROM references_transaction
                                             WHERE tontine_id=%s AND reference_norm=%s""",
                                    (adhesion["tontine_id"], ref_norm))
@@ -803,12 +803,12 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                     (adhesion["tontine_id"],))
                 if admin_d:
                     wa_prive(admin_d["whatsapp"],
-                        f"🚨 *REÇU {'TROP ANCIEN' if genre == 'ancien' else 'DATÉ DANS LE FUTUR'} — {adhesion['nom']}*\n\n"
+                        f"🚨 *REÇU {'TROP ANCIEN' if genre == 'ancien' else 'DATÉ DANS LE FUTUR'}, {adhesion['nom']}*\n\n"
                         f"Membre : *{membre['nom_complet']}*\n"
                         f"Daté du : *{date_txt}*\n"
                         f"Refusé automatiquement : rien n'est enregistré.\n\n"
                         + (_ressemblance_admin(conn, proche_autre, img_hash, dh_hex) if proche_autre else "")
-                        + "_Katechon OS — BADF Ltd_")
+                        + "_Katechon OS, BADF Ltd_")
                 log_audit("RECU_TROP_ANCIEN" if genre == "ancien" else "RECU_DATE_FUTURE",
                           f"Membre:{membre['id']} Date:{date_txt}"
                           + (f" | dHash à {proche_autre['distance']} bits de la capture #{proche_autre['id']} "
@@ -837,15 +837,15 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                         (adhesion["tontine_id"],))
                     if admin_alerte:
                         wa_prive(admin_alerte["whatsapp"],
-                            f"🚨 *ALERTE MONTANT SUSPECT — {adhesion['nom']}*\n"
+                            f"🚨 *ALERTE MONTANT SUSPECT, {adhesion['nom']}*\n"
                             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                             f"Membre    : *{membre['nom_complet']}*\n"
                             f"Lu sur image : *{montant_lu:,} FCFA* ({operateur})\n"
                             f"Attendu      : *{montant_attendu:,} FCFA*\n"
                             f"Écart        : *{ecart_pct:.0f}%*\n\n"
                             f"⚠️ Le montant du screenshot ne correspond pas.\n"
-                            f"Vérifiez avant de confirmer — possible screenshot modifié.\n\n"
-                            f"_Katechon OS — BADF Ltd_"
+                            f"Vérifiez avant de confirmer : le screenshot a peut-être été modifié.\n\n"
+                            f"_Katechon OS, BADF Ltd_"
                         )
                     log_audit("MONTANT_SUSPECT",
                               f"Membre:{membre['id']} Lu:{montant_lu} Attendu:{montant_attendu}",
@@ -858,11 +858,11 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                     (adhesion["tontine_id"],))
                 if admin_alerte:
                     wa_prive(admin_alerte["whatsapp"],
-                        f"⚠️ *SCREENSHOT DOUTEUX — {adhesion['nom']}*\n\n"
+                        f"⚠️ *SCREENSHOT DOUTEUX, {adhesion['nom']}*\n\n"
                         f"Membre : *{membre['nom_complet']}*\n"
                         f"L'image soumise est *floue ou tronquée*.\n"
                         f"Vérifiez attentivement avant de confirmer.\n\n"
-                        f"_Katechon OS — BADF Ltd_"
+                        f"_Katechon OS, BADF Ltd_"
                     )
                 log_audit("SCREENSHOT_DOUTEUX",
                           f"Membre:{membre['id']} Confiance:{confiance}", wa)
@@ -876,7 +876,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                 (adhesion["tontine_id"],))
             if admin_alerte:
                 wa_prive(admin_alerte["whatsapp"],
-                    f"📸 *SCREENSHOT REÇU — confirmation manuelle*\n"
+                    f"📸 *SCREENSHOT REÇU : confirmation manuelle*\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                     f"Tontine    : *{adhesion['nom']}*\n"
                     f"Membre     : *{membre['nom_complet']}*\n"
@@ -887,7 +887,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                     f"  1. Tapez *admin {adhesion['nom']}*\n"
                     f"  2. Tapez *15* (✅ À valider)\n"
                     f"  3. Répondez *OUI* si reçu, *NON [raison]* sinon\n\n"
-                    f"_Katechon OS — BADF Ltd_"
+                    f"_Katechon OS, BADF Ltd_"
                 )
             log_audit("OCR_ECHEC_MANUAL",
                       f"Membre:{membre['id']} Tontine:{adhesion['tontine_id']}", wa)
@@ -901,11 +901,11 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                 (adhesion["tontine_id"],))
             if admin_pa:
                 wa_prive(admin_pa["whatsapp"],
-                    f"⚠️ *SCREENSHOT QUASI-IDENTIQUE À CELUI D'UN AUTRE MEMBRE — {adhesion['nom']}*\n\n"
+                    f"⚠️ *SCREENSHOT QUASI-IDENTIQUE À CELUI D'UN AUTRE MEMBRE, {adhesion['nom']}*\n\n"
                     f"Membre : *{membre['nom_complet']}*\n"
                     + _ressemblance_admin(conn, proche_autre, img_hash, dh_hex)
                     + "Vérifiez la référence et le montant sur votre téléphone avant de confirmer.\n\n"
-                    "_Katechon OS — BADF Ltd_")
+                    "_Katechon OS, BADF Ltd_")
 
         # ── Limite : 1 screenshot par membre par période ─────────────────────
         # Détecte les soumissions multiples le même jour (Photoshop suspect)
@@ -919,7 +919,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
             # Déjà soumis aujourd'hui — suspect
             incrementer_tentatives_fraude(
                 membre["id"],
-                f"Soumission multiple screenshot — {nb_aujourd_hui+1}ème tentative aujourd'hui"
+                f"Soumission multiple screenshot, {nb_aujourd_hui+1}ème tentative aujourd'hui"
             )
             # Alerte immédiate à l'admin
             admin_alerte = fetchone(conn,
@@ -927,7 +927,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                 (adhesion["tontine_id"],))
             if admin_alerte:
                 wa_prive(admin_alerte["whatsapp"],
-                    f"⚠️ *ALERTE FRAUDE POSSIBLE — {adhesion['nom']}*\n"
+                    f"⚠️ *ALERTE FRAUDE POSSIBLE, {adhesion['nom']}*\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                     f"*{membre['nom_complet']}* vient de soumettre un *{nb_aujourd_hui+1}ème screenshot "
                     f"aujourd'hui*.\n\n"
@@ -936,7 +936,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                     f"  Nouveau      : *1* (en attente)\n\n"
                     f"⚠️ Vérifiez attentivement avant de confirmer.\n"
                     f"Un screenshot modifié (Photoshop) peut ressembler à un vrai.\n\n"
-                    f"_Katechon OS — BADF Ltd_"
+                    f"_Katechon OS, BADF Ltd_"
                 )
             log_audit("SCREENSHOT_MULTIPLE",
                       f"Membre:{membre['id']} | {nb_aujourd_hui+1}ème soumission aujourd'hui", wa)
@@ -994,15 +994,15 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
             vision_txt = (
                 f"📱 Lu sur image : *{lecture['montant']:,} FCFA* "
                 f"({lecture.get('operateur','?')}) "
-                f"— confiance *{lecture.get('confiance','?')}*\n"
+                f", confiance *{lecture.get('confiance','?')}*\n"
             )
-        alerte_txt = "🚨 *MONTANT SUSPECT — vérifiez avant de confirmer*\n\n" if fraude_visuelle else ""
+        alerte_txt = "🚨 *MONTANT SUSPECT : vérifiez avant de confirmer*\n\n" if fraude_visuelle else ""
         # Date du paiement illisible (ni référence datée ni date OCR) : l'admin vérifie.
         date_txt_admin = ("" if si.dates_du_recu(lecture if lecture.get("ok") else {})
                           else "📅 Date du reçu non lue : vérifiez qu'il est du jour.\n")
 
         wa_prive(admin_wa,
-            f"🔔 *COTISATION — {adhesion['nom']}*\n"
+            f"🔔 *COTISATION, {adhesion['nom']}*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"{alerte_txt}"
             f"Membre  : *{membre['nom_complet']}*{places_txt}\n"
@@ -1014,7 +1014,7 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
             + f"{date_txt_admin}"
             f"Réf     : *#{cotis_id}*\n\n"
             f"Menu admin → option *15* pour confirmer.\n\n"
-            f"_Katechon OS — BADF Ltd_"
+            f"_Katechon OS, BADF Ltd_"
         )
         log_audit("SCREENSHOT_RECU",
                   f"Membre:{membre['id']} Places:{nb_places} "
