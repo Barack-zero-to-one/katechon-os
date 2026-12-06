@@ -11,8 +11,8 @@ from katechon.messaging.style import SEP
 _S24 = "━" * 24
 _S26 = "━" * 26
 _S31 = "━" * 31
-_PRO = "_Katechon OS — BADF Ltd_"
-_BADF = "_KATECHON OS — BADF Ltd_"
+_PRO = "_Katechon OS, BADF Ltd_"
+_BADF = "_KATECHON OS, BADF Ltd_"
 
 FR_MEMBRE = {
     # ── Reçus (webhook) ──────────────────────────────────────────────────────
@@ -36,13 +36,13 @@ FR_MEMBRE = {
     "recu.non_inscrit": ("❓ Vous n'êtes pas encore enregistré.\n\n"
                          f"Tapez *menu* pour commencer votre inscription.\n\n{_PRO}"),
     "recu.compte_statut": "🚫 Compte *{statut}*. Contactez votre admin.",
-    "recu.non_configuree": ("⚠️ *Reçu reçu — tontine non configurée*\n\n"
+    "recu.non_configuree": ("⚠️ *Reçu reçu mais tontine non configurée*\n\n"
                             "Votre groupe n'est pas encore lié à une tontine active.\n"
                             f"Contactez votre admin.\n\n{_PRO}"),
-    "recu.deuxieme": ("⚠️ *Attention — {nom}*\n\n"
+    "recu.deuxieme": ("⚠️ *Attention, {nom}*\n\n"
                       "Vous avez déjà soumis un screenshot aujourd'hui.\n"
                       f"Votre nouveau reçu a été transmis à l'admin pour vérification.\n\n{_PRO}"),
-    "recu.erreur": ("⚠️ *Erreur technique — {nom}*\n\n"
+    "recu.erreur": ("⚠️ *Erreur technique, {nom}*\n\n"
                     "Votre reçu a été reçu mais n'a pas pu être enregistré.\n"
                     f"Contactez votre admin.\n\n{_PRO}"),
     "recu.places": "\n📋 *{nb} places* × {mise:,} FCFA = *{total:,} FCFA*",
@@ -56,17 +56,17 @@ FR_MEMBRE = {
                          "Ce reçu est daté du *{date}*, une date à venir : il n'est pas valable.\n"
                          "Envoyez la capture de votre paiement du jour."),
     "recu.avance": "\n📅 *{n} périodes* payées d'un coup.",
-    "recu.enregistre": ("📸 *Reçu enregistré — {nom}*\n\n"
+    "recu.enregistre": ("📸 *Reçu enregistré, {nom}*\n\n"
                         "Bonjour *{membre}*,{places}\n\n"
                         "Votre reçu de *{montant:,} FCFA* a été transmis à votre admin.\n\n"
                         f"Vous serez notifié dès validation.\n\n{_PRO}"),
 
     # ── Cotisations (paiement) ───────────────────────────────────────────────
-    "cotis.confirmee": (f"✅ *COTISATION CONFIRMÉE — {{nom}}*\n{_S26}\n\n"
+    "cotis.confirmee": (f"✅ *COTISATION CONFIRMÉE, {{nom}}*\n{_S26}\n\n"
                         "Bonjour *{membre}*,\n\n"
                         "Votre cotisation de *{montant:,} FCFA* a été confirmée et enregistrée.\n\n"
                         f"{_PRO}"),
-    "cotis.retard": (f"⚠️ *COTISATION EN RETARD — {{nom}}*\n{_S24}\n\n"
+    "cotis.retard": (f"⚠️ *COTISATION EN RETARD, {{nom}}*\n{_S24}\n\n"
                      "Votre cotisation a été enregistrée ✅, mais elle est "
                      "arrivée après l'heure limite (*{h_lim}*).\n\n"
                      "📌 *Conséquences :*\n"
@@ -74,12 +74,12 @@ FR_MEMBRE = {
                      "({pct}% de la mise"),
     "cotis.retard_par_jour": " +{pct}%/jour",
     "cotis.retard_plafond": ", *plafond atteint*",
-    "cotis.retard_mulligan": ("• 🎟️ *Retard réseau toléré* (1/cycle) — votre bonus de "
+    "cotis.retard_mulligan": ("• 🎟️ *Retard réseau toléré* (1/cycle) : votre bonus de "
                               "ponctualité et votre position sont *préservés*. "
                               "Un 2e retard ce cycle vous éjecte.\n"),
-    "cotis.retard_ejecte": "• ❌ *2e retard du cycle* — éjecté du bonus de ponctualité.\n",
+    "cotis.retard_ejecte": "• ❌ *2e retard du cycle* : éjecté du bonus de ponctualité.\n",
     "cotis.retard_reclasse": "• Reclassement : *position {avant}* → *position {apres}*",
-    "cotis.retard_date": " — nouvelle date de bouffage : *{date}*",
+    "cotis.retard_date": ", nouvelle date de bouffage : *{date}*",
     "cotis.retard_pied": f"\n💡 Payez avant *{{h_lim}}* pour éviter ces pénalités.\n\n{_PRO}",
     "cotis.rejetee": ("❌ *COTISATION REJETÉE*\n\n"
                       "Bonjour *{membre}*,\n\n"
@@ -91,7 +91,7 @@ FR_MEMBRE = {
                       "• Envoyé le bon screenshot\n\n"
                       f"Puis soumettez à nouveau dans le groupe.\n\n{_PRO}"),
     "cotis.rejetee_raison": "Raison : {raison}",
-    "cotis.rappel": (f"⏰ *RAPPEL COTISATION — {{nom}}*\n{_S26}\n"
+    "cotis.rappel": (f"⏰ *RAPPEL COTISATION, {{nom}}*\n{_S26}\n"
                      "Bonjour *{membre}*,\n\n"
                      "Votre cotisation de *{montant:,} FCFA* n'a pas encore été enregistrée.\n\n"
                      "📸 Effectuez votre virement vers le numéro de votre admin,\n"
@@ -101,7 +101,7 @@ FR_MEMBRE = {
                      "+{pct_jour}%/jour (plafond {plafond}%)"),
 
     # ── Avis de déblocage du bouffage (paiement) ─────────────────────────────
-    "bouf.tete": (f"🎉 *AVIS DE DÉBLOCAGE DE CAGNOTTE*\n*{{nom}}* — BADF Ltd\n{SEP}\n\n"
+    "bouf.tete": (f"🎉 *AVIS DE DÉBLOCAGE DE CAGNOTTE*\n*{{nom}}*, BADF Ltd\n{SEP}\n\n"
                   "*I. DÉCOMPTE FINANCIER*\n\n"),
     # Les montants sont dans {bloc} (style.montants) : des colonnes à chasse fixe.
     "bouf.dec_penal": "{bloc}\n\n*II. DÉTAIL*\n\n",
@@ -125,7 +125,7 @@ FR_MEMBRE = {
                             "  ou\n"
                             "    *ORANGE +237699XXXXXX*\n\n"
                             "  ⏱ Vous avez *2 heures* pour répondre.\n\n"),
-    "bouf.pied": f"{SEP}\n_Réf. COBAC R-2019/01 — KATECHON OS_",
+    "bouf.pied": f"{SEP}\n_Réf. COBAC R-2019/01, KATECHON OS_",
     "bouf.format": ("❌ Format non reconnu.\nPrécisez l'opérateur, exemples :\n"
                     "• *MTN 6XXXXXXXX*\n• *ORANGE 6XXXXXXXX*"),
     "bouf.deja_traite": "ℹ️ Ce bouffage a déjà été traité.",
@@ -133,12 +133,12 @@ FR_MEMBRE = {
     "bouf.numero_ok": ("✅ Numéro enregistré : *{numero}*\n\n"
                        "Votre admin va effectuer le virement sous peu. "
                        "Vous recevrez une confirmation dès réception."),
-    "bouf.vire": ("✅ *VIREMENT EFFECTUÉ — {nom}*\n\n"
+    "bouf.vire": ("✅ *VIREMENT EFFECTUÉ, {nom}*\n\n"
                   "Bonjour *{membre}*,\n\n"
                   "Votre bouffage de *{montant:,} FCFA* a été viré sur votre numéro Mobile Money.\n\n"
                   "Vérifiez la réception sur votre téléphone.\n\n"
                   f"Merci de continuer à cotiser normalement.\n\n{_PRO}"),
-    "bouf.vire_force": ("✅ *VIREMENT EFFECTUÉ — {nom}*\n\n"
+    "bouf.vire_force": ("✅ *VIREMENT EFFECTUÉ, {nom}*\n\n"
                         "*{montant:,} FCFA* ont été envoyés sur *{numero}*\n"
                         "Réf : `{ref}`\n\n"
                         f"{_BADF}"),
@@ -146,7 +146,7 @@ FR_MEMBRE = {
     # ── Bordereau de bouffage (jobs) ─────────────────────────────────────────
     "bord.tete": (f"🧾 *BORDEREAU DE BOUFFAGE*\n{SEP}\n"
                   "*{membre}*\n"
-                  "{nom} — Cycle {cycle}\n\n"),
+                  "{nom}, Cycle {cycle}\n\n"),
     "bord.caution": ("\n🔒 *Caution {pct}%*\n"
                      "   _Cette caution n'est pas perdue._\n"
                      "   _Elle vous sera rendue intégralement_\n"
@@ -175,11 +175,11 @@ FR_MEMBRE = {
     "arg.reste": "Reste dû",
 
     # ── Cautions (paiement, jobs) ────────────────────────────────────────────
-    "caution.liberee_cycle": ("🔓 *CAUTION LIBÉRÉE — {nom}*\n\n"
+    "caution.liberee_cycle": ("🔓 *CAUTION LIBÉRÉE, {nom}*\n\n"
                               "Fin du cycle {cycle}.\n"
                               "Votre caution de *{montant:,} FCFA* est libérée.\n"
                               f"Votre admin va vous la reverser.\n\n{_PRO}"),
-    "caution.liberee_honore": (f"🔓 *CAUTION LIBÉRÉE — {{nom}}*\n{_S31}\n\n"
+    "caution.liberee_honore": (f"🔓 *CAUTION LIBÉRÉE, {{nom}}*\n{_S31}\n\n"
                                "Félicitations *{membre}* !\n\n"
                                "Vous avez honoré toutes vos cotisations jusqu'à la fin du cycle.\n"
                                "Votre caution de *{montant:,} FCFA* est libérée.\n\n"
@@ -188,7 +188,7 @@ FR_MEMBRE = {
                         "Félicitations {membre} !\n"
                         "Votre caution de *{montant:,} FCFA* est libérée.\n"
                         "Merci de votre sérieux 🙏"),
-    "caution.saisie": (f"🔴 *CAUTION SAISIE — {{nom}}*\n{_S31}\n\n"
+    "caution.saisie": (f"🔴 *CAUTION SAISIE, {{nom}}*\n{_S31}\n\n"
                        "Votre caution de *{montant:,} FCFA* a été saisie.\n"
                        "Motif : _{raison}_\n\n"
                        "*Utilisation :*\n"
@@ -200,7 +200,7 @@ FR_MEMBRE = {
                             "Reversé au membre : *{solde:,} FCFA*"),
     "caution.couvre_partiel": ("Caution ({caution:,} FCFA) couvre partiellement.\n"
                                "Dette résiduelle enregistrée : *{reste:,} FCFA*"),
-    "caution.decision_suspect": (f"⚖️ *DÉCISION ADMINISTRATIVE — {{nom}}*\n{_S31}\n\n"
+    "caution.decision_suspect": (f"⚖️ *DÉCISION ADMINISTRATIVE, {{nom}}*\n{_S31}\n\n"
                                  "Votre bouffage a été suspendu pour comportement suspect "
                                  "et n'a pas été débloqué par l'administration.\n\n"
                                  "Vos dettes ont été prélevées sur votre caution.\n"
@@ -209,40 +209,40 @@ FR_MEMBRE = {
                                  f"pour régulariser votre situation.\n\n{_BADF}"),
 
     # ── Suspensions, fugue, cas difficiles ───────────────────────────────────
-    "compte.suspendu_retard": ("🔴 *COMPTE SUSPENDU — {nom}*\n\n"
+    "compte.suspendu_retard": ("🔴 *COMPTE SUSPENDU, {nom}*\n\n"
                                "Vous n'avez pas cotisé depuis plus de 72h.\n\n"
                                "Pour vous réactiver, payez *{frais:,} FCFA*\n"
                                "Code : *REACTIV*\n\n"
                                "⚠️ Sans régularisation sous 48h, votre caution sera saisie."),
-    "compte.bloque": ("🔴 *COMPTE BLOQUÉ — BADF Ltd*\n"
+    "compte.bloque": ("🔴 *COMPTE BLOQUÉ, BADF Ltd*\n"
                       "Tontine : {nom}\n"
                       "Non-paiement depuis *{jours} jours* après bouffage.\n"
                       "Dû : *{du:,} FCFA*\n\n"
                       "Votre caution sera saisie sous 24h.\n\n"),
-    "compte.avertissement": ("⚠️ *AVERTISSEMENT — KATECHON OS*\n"
+    "compte.avertissement": ("⚠️ *AVERTISSEMENT, KATECHON OS*\n"
                              "Tontine : {nom}\n"
                              "Vous n'avez pas cotisé depuis {jours}j après votre bouffage.\n"
                              "Dû : *{du:,} FCFA*\n\n"
                              "Contactez votre admin pour régulariser votre situation."),
-    "compte.suspendu_admin": ("🔴 *COMPTE SUSPENDU — KATECHON OS*\n"
+    "compte.suspendu_admin": ("🔴 *COMPTE SUSPENDU, KATECHON OS*\n"
                               "Raison : {raison}\n"
                               "Régularisez votre situation (réactivation : {frais:,} FCFA).\n"
                               "Payez le code *REACTIV* pour réactiver votre compte."),
-    "compte.reactive": "✅ *Compte réactivé — Katechon OS*\nBienvenue de retour !",
-    "cas.pause": ("⏸️ *PAUSE ACCORDÉE — {nom}*\n"
+    "compte.reactive": "✅ *Compte réactivé, Katechon OS*\nBienvenue de retour !",
+    "cas.pause": ("⏸️ *PAUSE ACCORDÉE, {nom}*\n"
                   "Votre cotisation est suspendue jusqu'au *{date}*.\n"
                   "Reprise automatique à cette date."),
-    "cas.echelonnement": ("📅 *ÉCHELONNEMENT ACCORDÉ — {nom}*\n"
+    "cas.echelonnement": ("📅 *ÉCHELONNEMENT ACCORDÉ, {nom}*\n"
                           "{nb} tranches de *{montant:,} FCFA*\n"
                           "Payez chaque tranche via le code habituel."),
-    "cas.cession": ("🔄 *CESSION DE PLACE — {nom}*\n"
+    "cas.cession": ("🔄 *CESSION DE PLACE, {nom}*\n"
                     "La place de *{cedant}* vous a été cédée.\n"
                     "Vous figurez maintenant dans l'ordre de bouffage."),
-    "cas.exoneration": ("✳️ *EXONÉRATION ACCORDÉE — {nom}*\n"
+    "cas.exoneration": ("✳️ *EXONÉRATION ACCORDÉE, {nom}*\n"
                         "Vos pénalités dans *{nom}* ont été effacées par l'administration."),
-    "cas.fin_participation": ("⏹️ *FIN DE PARTICIPATION — {nom}*\n"
+    "cas.fin_participation": ("⏹️ *FIN DE PARTICIPATION, {nom}*\n"
                               "Les admins ont décidé de clore votre participation à cette tontine."),
-    "cas.reprise": ("▶️ *REPRISE — {nom}*\n"
+    "cas.reprise": ("▶️ *REPRISE, {nom}*\n"
                     "Votre pause est terminée : vous êtes de nouveau membre actif.\n"
                     "Les cotisations reprennent au prochain jour de collecte."),
     "tour.deplace": ("ℹ️ *Votre tour de bouffage a été déplacé en fin de liste* "
@@ -280,13 +280,13 @@ EN_MEMBRE = {
     "recu.non_inscrit": ("❓ You are not registered yet.\n\n"
                          f"Type *menu* to start your registration.\n\n{_PRO_EN}"),
     "recu.compte_statut": "🚫 Account *{statut}*. Contact your admin.",
-    "recu.non_configuree": ("⚠️ *Receipt received — tontine not set up*\n\n"
+    "recu.non_configuree": ("⚠️ *Receipt received but tontine not set up*\n\n"
                             "Your group is not linked to an active tontine yet.\n"
                             f"Contact your admin.\n\n{_PRO_EN}"),
-    "recu.deuxieme": ("⚠️ *Attention — {nom}*\n\n"
+    "recu.deuxieme": ("⚠️ *Attention, {nom}*\n\n"
                       "You have already sent a screenshot today.\n"
                       f"Your new receipt has been sent to the admin for checking.\n\n{_PRO_EN}"),
-    "recu.erreur": ("⚠️ *Technical error — {nom}*\n\n"
+    "recu.erreur": ("⚠️ *Technical error, {nom}*\n\n"
                     "Your receipt arrived but could not be recorded.\n"
                     f"Contact your admin.\n\n{_PRO_EN}"),
     "recu.places": "\n📋 *{nb} seats* × {mise:,} FCFA = *{total:,} FCFA*",
@@ -300,16 +300,16 @@ EN_MEMBRE = {
                          "This receipt is dated *{date}*, a date still to come: it is not valid.\n"
                          "Send the screenshot of today's payment."),
     "recu.avance": "\n📅 *{n} periods* paid at once.",
-    "recu.enregistre": ("📸 *Receipt recorded — {nom}*\n\n"
+    "recu.enregistre": ("📸 *Receipt recorded, {nom}*\n\n"
                         "Hello *{membre}*,{places}\n\n"
                         "Your receipt of *{montant:,} FCFA* has been sent to your admin.\n\n"
                         f"You will be notified once it is approved.\n\n{_PRO_EN}"),
 
-    "cotis.confirmee": (f"✅ *CONTRIBUTION CONFIRMED — {{nom}}*\n{_S26}\n\n"
+    "cotis.confirmee": (f"✅ *CONTRIBUTION CONFIRMED, {{nom}}*\n{_S26}\n\n"
                         "Hello *{membre}*,\n\n"
                         "Your contribution of *{montant:,} FCFA* has been confirmed and recorded.\n\n"
                         f"{_PRO_EN}"),
-    "cotis.retard": (f"⚠️ *LATE CONTRIBUTION — {{nom}}*\n{_S24}\n\n"
+    "cotis.retard": (f"⚠️ *LATE CONTRIBUTION, {{nom}}*\n{_S24}\n\n"
                      "Your contribution has been recorded ✅, but it "
                      "arrived after the deadline (*{h_lim}*).\n\n"
                      "📌 *Consequences:*\n"
@@ -317,12 +317,12 @@ EN_MEMBRE = {
                      "({pct}% of the stake"),
     "cotis.retard_par_jour": " +{pct}%/day",
     "cotis.retard_plafond": ", *cap reached*",
-    "cotis.retard_mulligan": ("• 🎟️ *Network delay tolerated* (1/cycle) — your punctuality "
+    "cotis.retard_mulligan": ("• 🎟️ *Network delay tolerated* (1/cycle): your punctuality "
                               "bonus and your position are *kept*. "
                               "A 2nd late payment this cycle removes you.\n"),
-    "cotis.retard_ejecte": "• ❌ *2nd late payment this cycle* — removed from the punctuality bonus.\n",
+    "cotis.retard_ejecte": "• ❌ *2nd late payment this cycle*: removed from the punctuality bonus.\n",
     "cotis.retard_reclasse": "• New position: *position {avant}* → *position {apres}*",
-    "cotis.retard_date": " — new payout date: *{date}*",
+    "cotis.retard_date": ", new payout date: *{date}*",
     "cotis.retard_pied": f"\n💡 Pay before *{{h_lim}}* to avoid these penalties.\n\n{_PRO_EN}",
     "cotis.rejetee": ("❌ *CONTRIBUTION REJECTED*\n\n"
                       "Hello *{membre}*,\n\n"
@@ -334,7 +334,7 @@ EN_MEMBRE = {
                       "• Sent the right screenshot\n\n"
                       f"Then submit again in the group.\n\n{_PRO_EN}"),
     "cotis.rejetee_raison": "Reason: {raison}",
-    "cotis.rappel": (f"⏰ *CONTRIBUTION REMINDER — {{nom}}*\n{_S26}\n"
+    "cotis.rappel": (f"⏰ *CONTRIBUTION REMINDER, {{nom}}*\n{_S26}\n"
                      "Hello *{membre}*,\n\n"
                      "Your contribution of *{montant:,} FCFA* has not been recorded yet.\n\n"
                      "📸 Send your payment to your admin's number,\n"
@@ -343,7 +343,7 @@ EN_MEMBRE = {
                      "💸 After this deadline: IRA *{pct}% of the stake* as soon as you are late "
                      "+{pct_jour}%/day (cap {plafond}%)"),
 
-    "bouf.tete": (f"🎉 *PAYOUT RELEASE NOTICE*\n*{{nom}}* — BADF Ltd\n{SEP}\n\n"
+    "bouf.tete": (f"🎉 *PAYOUT RELEASE NOTICE*\n*{{nom}}*, BADF Ltd\n{SEP}\n\n"
                   "*I. FINANCIAL BREAKDOWN*\n\n"),
     "bouf.dec_penal": "{bloc}\n\n*II. DETAILS*\n\n",
     "bouf.dec_penal_caution": ("  Deposit of *{caution:,} FCFA*: held by the admin, "
@@ -373,19 +373,19 @@ EN_MEMBRE = {
     "bouf.numero_ok": ("✅ Number saved: *{numero}*\n\n"
                        "Your admin will make the transfer shortly. "
                        "You will receive a confirmation once it is sent."),
-    "bouf.vire": ("✅ *TRANSFER DONE — {nom}*\n\n"
+    "bouf.vire": ("✅ *TRANSFER DONE, {nom}*\n\n"
                   "Hello *{membre}*,\n\n"
                   "Your payout of *{montant:,} FCFA* has been sent to your Mobile Money number.\n\n"
                   "Check that you received it on your phone.\n\n"
                   f"Thank you for continuing to contribute normally.\n\n{_PRO_EN}"),
-    "bouf.vire_force": ("✅ *TRANSFER DONE — {nom}*\n\n"
+    "bouf.vire_force": ("✅ *TRANSFER DONE, {nom}*\n\n"
                         "*{montant:,} FCFA* have been sent to *{numero}*\n"
                         "Ref: `{ref}`\n\n"
                         f"{_BADF}"),
 
     "bord.tete": (f"🧾 *PAYOUT STATEMENT*\n{SEP}\n"
                   "*{membre}*\n"
-                  "{nom} — Cycle {cycle}\n\n"),
+                  "{nom}, Cycle {cycle}\n\n"),
     "bord.caution": ("\n🔒 *{pct}% deposit*\n"
                      "   _This deposit is not lost._\n"
                      "   _It will be returned to you in full_\n"
@@ -412,11 +412,11 @@ EN_MEMBRE = {
     "arg.net_recevoir": "NET TO RECEIVE",
     "arg.reste": "Still owed",
 
-    "caution.liberee_cycle": ("🔓 *DEPOSIT RELEASED — {nom}*\n\n"
+    "caution.liberee_cycle": ("🔓 *DEPOSIT RELEASED, {nom}*\n\n"
                               "End of cycle {cycle}.\n"
                               "Your deposit of *{montant:,} FCFA* is released.\n"
                               f"Your admin will pay it back to you.\n\n{_PRO_EN}"),
-    "caution.liberee_honore": (f"🔓 *DEPOSIT RELEASED — {{nom}}*\n{_S31}\n\n"
+    "caution.liberee_honore": (f"🔓 *DEPOSIT RELEASED, {{nom}}*\n{_S31}\n\n"
                                "Congratulations *{membre}*!\n\n"
                                "You paid all your contributions until the end of the cycle.\n"
                                "Your deposit of *{montant:,} FCFA* is released.\n\n"
@@ -425,7 +425,7 @@ EN_MEMBRE = {
                         "Congratulations {membre}!\n"
                         "Your deposit of *{montant:,} FCFA* is released.\n"
                         "Thank you for your reliability 🙏"),
-    "caution.saisie": (f"🔴 *DEPOSIT SEIZED — {{nom}}*\n{_S31}\n\n"
+    "caution.saisie": (f"🔴 *DEPOSIT SEIZED, {{nom}}*\n{_S31}\n\n"
                        "Your deposit of *{montant:,} FCFA* has been seized.\n"
                        "Reason: _{raison}_\n\n"
                        "*Use:*\n"
@@ -437,7 +437,7 @@ EN_MEMBRE = {
                             "Paid back to the member: *{solde:,} FCFA*"),
     "caution.couvre_partiel": ("Deposit ({caution:,} FCFA) covers part of the debts.\n"
                                "Remaining debt recorded: *{reste:,} FCFA*"),
-    "caution.decision_suspect": (f"⚖️ *ADMINISTRATIVE DECISION — {{nom}}*\n{_S31}\n\n"
+    "caution.decision_suspect": (f"⚖️ *ADMINISTRATIVE DECISION, {{nom}}*\n{_S31}\n\n"
                                  "Your payout was held for suspicious behaviour "
                                  "and was not released by the administration.\n\n"
                                  "Your debts were taken from your deposit.\n"
@@ -445,40 +445,40 @@ EN_MEMBRE = {
                                  "Your account is suspended. Contact your admin "
                                  f"to settle your situation.\n\n{_BADF}"),
 
-    "compte.suspendu_retard": ("🔴 *ACCOUNT SUSPENDED — {nom}*\n\n"
+    "compte.suspendu_retard": ("🔴 *ACCOUNT SUSPENDED, {nom}*\n\n"
                                "You have not contributed for more than 72h.\n\n"
                                "To reactivate, pay *{frais:,} FCFA*\n"
                                "Code: *REACTIV*\n\n"
                                "⚠️ Without settlement within 48h, your deposit will be seized."),
-    "compte.bloque": ("🔴 *ACCOUNT BLOCKED — BADF Ltd*\n"
+    "compte.bloque": ("🔴 *ACCOUNT BLOCKED, BADF Ltd*\n"
                       "Tontine: {nom}\n"
                       "No payment for *{jours} days* after your payout.\n"
                       "Due: *{du:,} FCFA*\n\n"
                       "Your deposit will be seized within 24h.\n\n"),
-    "compte.avertissement": ("⚠️ *WARNING — KATECHON OS*\n"
+    "compte.avertissement": ("⚠️ *WARNING, KATECHON OS*\n"
                              "Tontine: {nom}\n"
                              "You have not contributed for {jours} days after your payout.\n"
                              "Due: *{du:,} FCFA*\n\n"
                              "Contact your admin to settle your situation."),
-    "compte.suspendu_admin": ("🔴 *ACCOUNT SUSPENDED — KATECHON OS*\n"
+    "compte.suspendu_admin": ("🔴 *ACCOUNT SUSPENDED, KATECHON OS*\n"
                               "Reason: {raison}\n"
                               "Settle your situation (reactivation: {frais:,} FCFA).\n"
                               "Pay with the code *REACTIV* to reactivate your account."),
-    "compte.reactive": "✅ *Account reactivated — Katechon OS*\nWelcome back!",
-    "cas.pause": ("⏸️ *PAUSE GRANTED — {nom}*\n"
+    "compte.reactive": "✅ *Account reactivated, Katechon OS*\nWelcome back!",
+    "cas.pause": ("⏸️ *PAUSE GRANTED, {nom}*\n"
                   "Your contributions are paused until *{date}*.\n"
                   "They restart automatically on that date."),
-    "cas.echelonnement": ("📅 *INSTALMENT PLAN GRANTED — {nom}*\n"
+    "cas.echelonnement": ("📅 *INSTALMENT PLAN GRANTED, {nom}*\n"
                           "{nb} instalments of *{montant:,} FCFA*\n"
                           "Pay each instalment with the usual code."),
-    "cas.cession": ("🔄 *SEAT TRANSFER — {nom}*\n"
+    "cas.cession": ("🔄 *SEAT TRANSFER, {nom}*\n"
                     "*{cedant}*'s seat has been transferred to you.\n"
                     "You are now in the payout order."),
-    "cas.exoneration": ("✳️ *EXEMPTION GRANTED — {nom}*\n"
+    "cas.exoneration": ("✳️ *EXEMPTION GRANTED, {nom}*\n"
                         "Your penalties in *{nom}* have been cleared by the administration."),
-    "cas.fin_participation": ("⏹️ *END OF PARTICIPATION — {nom}*\n"
+    "cas.fin_participation": ("⏹️ *END OF PARTICIPATION, {nom}*\n"
                               "The admins decided to end your participation in this tontine."),
-    "cas.reprise": ("▶️ *RESUMED — {nom}*\n"
+    "cas.reprise": ("▶️ *RESUMED, {nom}*\n"
                     "Your pause is over: you are an active member again.\n"
                     "Contributions restart on the next collection day."),
     "tour.deplace": ("ℹ️ *Your payout turn has been moved to the end of the list* "
