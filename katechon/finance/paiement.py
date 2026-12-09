@@ -1173,25 +1173,10 @@ def _verifier_fin_cycle(conn, tontine_id: int):
         f"Cycle {nb_cycles} | {nb_membres} membres | "
         f"En attente de décision admin."
     )
-
-    # Score confiance × nombre d'or pour membres ayant honoré tout le cycle
-    conn2 = get_conn()
-    try:
-        membres_cycle = fetchall(conn2, """
-            SELECT DISTINCT m.id FROM membres m
-            JOIN adhesions a ON a.membre_id = m.id
-            WHERE a.tontine_id=%s AND a.statut='Actif'
-        """, (tontine_id,))
-        for mb in membres_cycle:
-            q(conn2, """UPDATE membres
-                       SET score_confiance = LEAST(100, ROUND(score_confiance * 1.618))
-                       WHERE id=%s""", (mb["id"],))
-        conn2.commit()
-        log.info(f"✅ Score confiance × 1.618 appliqué à {len(membres_cycle)} membres — {tontine['nom']}")
-    except Exception as e:
-        log.error(f"Score confiance golden ratio : {e}")
-    finally:
-        release_conn(conn2)
+    # La fin d'un cycle ne touche pas au score de confiance : c'est un registre des faits
+    # (fraude, fugue, suspensions) partagé par toutes les tontines du membre. L'ancien
+    # bonus « nombre d'or » (×1,618 pour tout membre actif, sans historique) effaçait
+    # les sanctions venues d'autres tontines. Retiré sur décision du fondateur (09/12/2026).
 
 
 def demarrer_nouveau_cycle(tontine_id: int, admin_wa: str) -> str:
