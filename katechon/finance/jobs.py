@@ -1002,6 +1002,8 @@ def rappel_non_cotisants():
         if groupe_a_l_arret(conn, t["id"]):
             continue
         nb_actifs = nb_membres_cotisants(conn, t["id"])   # suspendus et bannis ne sont plus comptés
+        if not nb_actifs:
+            continue   # aucun cotisant (places encore à inscrire) : pas de « 0/0, félicitations »
         if not _reserver_du_jour(conn, _RESERVER_RAPPEL, t["id"]):
             continue
         retards   = _get_retardataires(conn, t["id"])

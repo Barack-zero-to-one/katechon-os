@@ -955,9 +955,12 @@ def alerter_risques_bouffage_imminent():
             JOIN adhesions a ON a.membre_id = lp.membre_id AND a.tontine_id = lp.tontine_id
             WHERE lp.statut IN ('En_attente','Notifie')
               AND lp.cycle = t.cycle_actuel
-              -- tour gelé (suspendu, banni, sorti) : ni noté, ni compté, ni pénalisé
-              AND m.statut_global NOT IN ('Suspendu_global','Banni')
-              AND a.statut IN ('Actif','Pause')
+              -- tour gelé (suspendu, banni, sorti) : ni noté, ni compté, ni pénalisé, sauf
+              -- le jour même : réactivé ce matin, il serait payé ce soir, et cette alerte
+              -- est le seul moment où DERNIER / BLOQUER peuvent être décidés
+              AND (lp.date_bouffage::date = CURRENT_DATE
+                   OR (m.statut_global NOT IN ('Suspendu_global','Banni')
+                       AND a.statut IN ('Actif','Pause')))
               AND lp.date_bouffage IS NOT NULL
               AND lp.date_bouffage::date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '7 days'
               AND t.statut='Active'
