@@ -248,6 +248,7 @@ from katechon.finance.trust_graph import (
     commande_admin_cas_resolu, lever_pauses_echues, message_pause_refusee,
     VERSION_MODELE, journaliser_score, enregistrer_issue, bilan_trust_graph, texte_faits,
     decision_admin, texte_reponse_admin, argent_en_jeu, texte_argent, probabilite_mesuree, calibrage_par_tranche,
+    ligne_pourcentage,
 )
 
 
