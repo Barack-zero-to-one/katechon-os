@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from katechon.core.audit import log_audit
 from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn
 from katechon.core.etat import _sessions_owner
-from katechon.finance.paiement import rapport_dettes_badf_admin
+from katechon.finance.paiement import groupe_a_l_arret, nb_membres_cotisants, rapport_dettes_badf_admin
 from katechon.core.socle import _est_jour_cotisation, est_owner
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_owner, wa_prive
 from katechon.messaging.style import SEP
@@ -560,9 +560,9 @@ def rapport_groupes_fin_journee():
         h_limite = int((t["heure_limite"] or "18:00").split(":")[0])
         if (h_limite + 1) % 24 != heure_now:
             continue
-        nb_a    = fetchone(conn,
-            "SELECT COUNT(*) n FROM adhesions WHERE tontine_id=%s AND statut='Actif'",
-            (t["id"],))["n"]
+        if groupe_a_l_arret(conn, t["id"]):
+            continue   # personne ne doit cotiser : pas de bilan « 100 % » sur un groupe à l'arrêt
+        nb_a    = nb_membres_cotisants(conn, t["id"])   # suspendus et bannis ne sont plus comptés
         nb_p    = fetchone(conn, """
             SELECT COUNT(DISTINCT membre_id) n FROM transactions
             WHERE tontine_id=%s AND type_transaction='Cotisation'

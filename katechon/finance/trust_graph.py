@@ -952,8 +952,12 @@ def alerter_risques_bouffage_imminent():
             FROM liste_passage lp
             JOIN tontines t ON t.id = lp.tontine_id
             JOIN membres m  ON m.id = lp.membre_id
+            JOIN adhesions a ON a.membre_id = lp.membre_id AND a.tontine_id = lp.tontine_id
             WHERE lp.statut IN ('En_attente','Notifie')
               AND lp.cycle = t.cycle_actuel
+              -- tour gelé (suspendu, banni, sorti) : ni noté, ni compté, ni pénalisé
+              AND m.statut_global NOT IN ('Suspendu_global','Banni')
+              AND a.statut IN ('Actif','Pause')
               AND lp.date_bouffage IS NOT NULL
               AND lp.date_bouffage::date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '7 days'
               AND t.statut='Active'

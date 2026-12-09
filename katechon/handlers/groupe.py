@@ -896,6 +896,7 @@ def _groupe_rappel_manuel(wa_admin: str, group_id: str) -> str:
         FROM membres m
         JOIN adhesions a ON a.membre_id = m.id
         WHERE a.tontine_id=%s AND a.statut='Actif'
+          AND m.statut_global NOT IN ('Suspendu_global','Banni')
     """, (tid,))
 
     ids_ok = {r["membre_id"] for r in fetchall(conn, """
