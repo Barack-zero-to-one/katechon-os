@@ -301,7 +301,7 @@ def decision_admin(wa_admin: str, decision: str, ref: str, raison: str = "") -> 
         # La référence vaut pour la PERSONNE : toutes ses places encore à servir du cycle
         # de l'alerte (jours consécutifs), sinon une seule place serait protégée.
         tours = fetchall(conn, """
-            SELECT lp.id, lp.ordre, lp.date_bouffage FROM liste_passage lp
+            SELECT lp.id, lp.ordre, lp.date_bouffage, lp.bloque_admin_le FROM liste_passage lp
             JOIN liste_passage ref ON ref.id = %s
             WHERE lp.tontine_id = ref.tontine_id AND lp.cycle = ref.cycle
               AND lp.membre_id = %s AND lp.statut = 'En_attente'
@@ -323,29 +323,36 @@ def decision_admin(wa_admin: str, decision: str, ref: str, raison: str = "") -> 
                                                    AND statut='En_attente' AND ordre > %s
                                                    AND (membre_id IS DISTINCT FROM %s) LIMIT 1""",
                                         (s["tontine_id"], s["passage_id"], tours[0]["ordre"], s["membre_id"]))
-            bouge = [] if deja_au_bout else [
-                r for r in (_deplacer_dans_liste(conn, x["id"], fin) for x in tours) if r.get("ok")]
-            if not bouge:
+            if deja_au_bout:
                 conn.rollback()
                 return f"ℹ️ *{s['nom_complet']}* est déjà à la dernière place encore à servir."
+            # Tout ou rien : une seule place qui ne bouge pas et rien n'est enregistré,
+            # sinon ses places finiraient éparpillées dans la liste.
+            for x in tours:
+                if not _deplacer_dans_liste(conn, x["id"], fin).get("ok"):
+                    conn.rollback()
+                    return (f"❌ Déplacement impossible pour *{s['nom_complet']}* : rien n'a bougé. "
+                            f"Réessayez *DERNIER {s['id']}* dans un instant.")
             apres = fetchall(conn, "SELECT ordre, date_bouffage FROM liste_passage WHERE id = ANY(%s) ORDER BY ordre",
                              ([x["id"] for x in tours],))
             dates_apres = [x["date_bouffage"] for x in apres if x["date_bouffage"]]
             nouvelle = _dates_fr(dates_apres) if dates_apres else None
             date_membre = ", ".join(f"{d:%d/%m}" for d in dates_apres) or None
-            pos = lambda xs: (f"{xs[0]['ordre']}" if len(xs) == 1 else f"{xs[0]['ordre']} à {xs[-1]['ordre']}")
+            pos = lambda xs: ", ".join(str(x["ordre"]) for x in xs)
             reponse = (f"✅ *{s['nom_complet']}* passe en fin de liste : "
                        f"{'positions' if plusieurs else 'position'} {pos(tours)} → {pos(apres)}"
                        + (f", bouffage {nouvelle}" if nouvelle else "") + ".\n"
                        f"En dernière place, il aura tout cotisé avant de toucher.")
         elif decision == "BLOQUER":
-            q(conn, """UPDATE liste_passage SET bloque_admin_le=COALESCE(bloque_admin_le, NOW()),
-                              bloque_admin_par=COALESCE(bloque_admin_par, %s)
-                       WHERE id = ANY(%s)""", (wa, [x["id"] for x in tours]))
+            # Une place déjà retenue garde son heure et l'admin qui l'a retenue.
+            q(conn, """UPDATE liste_passage SET bloque_admin_le=NOW(), bloque_admin_par=%s
+                       WHERE id = ANY(%s) AND bloque_admin_le IS NULL""", (wa, [x["id"] for x in tours]))
+            deja = sum(1 for x in tours if x["bloque_admin_le"])
             debloquer = ", ".join(f"*DEBLOQUER {x['id']}*" for x in tours)
             reponse = (f"⛔ {'Les ' + str(len(tours)) + ' bouffages' if plusieurs else 'Bouffage'} de "
                        f"*{s['nom_complet']}* (prévu{'s' if plusieurs else ''} {quand}) "
-                       f"*retenu{'s' if plusieurs else ''}*.\n"
+                       f"*retenu{'s' if plusieurs else ''}*"
+                       + (f", dont {deja} déjà retenu{'s' if deja > 1 else ''}" if deja else "") + ".\n"
                        f"Rien ne sera versé tant que vous ne tapez pas {debloquer} dans le menu admin. "
                        f"Aucune saisie automatique. Pour le passer en fin de liste : *DERNIER {s['id']}*.")
         else:
@@ -474,6 +481,15 @@ def argent_en_jeu(conn, tontine_id: int, passage_id: int) -> dict:
             "reste_du": reste_du, "caution": caution, "perte_max": max(0, reste_du - caution)}
 
 
+def _places_a_servir(conn, membre_id: int, tontine_id: int, cycle) -> list:
+    """Ses places encore à servir (En_attente) du cycle, dans l'ordre de la liste : les
+    places que montre l'alerte et sur lesquelles porte la décision de l'admin."""
+    return fetchall(conn, """SELECT id, ordre, date_bouffage, bloque_admin_le FROM liste_passage
+                             WHERE membre_id=%s AND tontine_id=%s AND cycle=%s AND statut='En_attente'
+                             ORDER BY ordre""",
+                    (membre_id, tontine_id, cycle))
+
+
 def argent_en_jeu_places(conn, tontine_id: int, passage_ids: list) -> dict:
     """Argent en jeu d'un membre qui a plusieurs places : il touche chacune de ses
     cagnottes (et chacune garde sa caution), puis ne doit plus que les cotisations
@@ -483,10 +499,16 @@ def argent_en_jeu_places(conn, tontine_id: int, passage_ids: list) -> dict:
         return parts[0] if parts else {}
     dernier = min(parts, key=lambda a: a["cotisations_restantes"])
     caution = sum(a["caution"] for a in parts)
+    # Il peut partir après n'importe laquelle de ses places : la perte au pire point de
+    # sortie, ce qu'il doit encore après cette place moins les cautions déjà retenues.
+    retenues, perte_max = 0, 0
+    for a in sorted(parts, key=lambda a: -a["cotisations_restantes"]):
+        retenues += a["caution"]
+        perte_max = max(perte_max, a["reste_du"] - retenues)
     return {"cagnotte": sum(a["cagnotte"] for a in parts),
             "date_bouffage": min((a["date_bouffage"] for a in parts if a.get("date_bouffage")), default=None),
             "cotisations_restantes": dernier["cotisations_restantes"], "reste_du": dernier["reste_du"],
-            "caution": caution, "perte_max": max(0, dernier["reste_du"] - caution), "places": len(parts)}
+            "caution": caution, "perte_max": perte_max, "places": len(parts)}
 
 
 def _texte_quand(a: dict) -> str:
@@ -1054,9 +1076,20 @@ def alerter_risques_bouffage_imminent():
 
         for tours in personnes.values():
             p = tours[0]                                   # son prochain tour (tri par date)
+            # Les mêmes places que celles sur lesquelles l'admin décidera : toutes ses places
+            # encore à servir du cycle, même au-delà des 7 jours, jamais une place Notifie
+            # (versement en cours). Sans place à servir, l'alerte porte sur le tour de la fenêtre.
+            places = _places_a_servir(conn, p["membre_id"], p["tontine_id"], p["cycle"])
+            if places:
+                passage_ref = places[0]["id"]
+                date_ref = next((x["date_bouffage"] for x in places if x["date_bouffage"]), p["date_bouffage"])
+                ids_places, dates_places = [x["id"] for x in places], [x["date_bouffage"] for x in places]
+            else:
+                passage_ref, date_ref = p["passage_id"], p["date_bouffage"]
+                ids_places, dates_places = [p["passage_id"]], [p["date_bouffage"]]
             score_dict = calculer_score_risque_fugue(conn, p["membre_id"], p["tontine_id"])
             ref_tg = journaliser_score(score_dict, p["membre_id"], p["tontine_id"], "prediction_0533",
-                                       p["passage_id"], p["cycle"])
+                                       passage_ref, p["cycle"])
 
             if score_dict["niveau"] == "erreur":
                 # Échec du calcul : ne JAMAIS traiter comme "zéro risque" (fail-open).
@@ -1073,7 +1106,7 @@ def alerter_risques_bouffage_imminent():
             if score_dict["niveau"] not in ("orange", "rouge"):
                 continue
 
-            jours_avant = (p["date_bouffage"] - datetime.now().date()).days
+            jours_avant = (date_ref - datetime.now().date()).days
 
             # Trouve l'admin de la tontine
             admin = fetchone(conn, """
@@ -1093,14 +1126,14 @@ def alerter_risques_bouffage_imminent():
                 "membre":         p["nom_complet"],
                 "membre_wa":      p["whatsapp"],
                 "jours_avant":    jours_avant,
-                "dates":          [x["date_bouffage"] for x in tours],
+                "dates":          dates_places,
                 "score":          score_dict["score"],
                 "niveau":         score_dict["niveau"],
                 "emoji":          emoji,
                 "signaux":        score_dict["signaux"],
                 "faits":          score_dict.get("faits") or [],
                 "bilan":          _bilan(score_dict["niveau"], score_dict["score"]),
-                "argent":         argent_en_jeu_places(conn, p["tontine_id"], [x["passage_id"] for x in tours]),
+                "argent":         argent_en_jeu_places(conn, p["tontine_id"], ids_places),
                 "ref":            ref_tg,
                 "recommandation": score_dict["recommandation"],
             })
