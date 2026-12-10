@@ -1154,7 +1154,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         release_conn(conn)
         lines = [
             f"🔍 *HISTORIQUE — {m['nom_complet']}*",
-            f"📱 {num}",
+            # Score de confiance : owner seulement, jamais l'admin.
+            f"📱 {num}" + (f" | Score: {m['score_confiance']}/100" if est_owner(wa) else ""),
             f"Statut: {m['statut_global']}",
             f"Bouffages: {m['nb_bouffages']} | Caution bloquée: {caution:,} FCFA\n",
             "*Tontines :*"
@@ -1193,7 +1194,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     elif texte == "8" and sess["etape"] == "menu":
         conn    = get_conn()
         fug     = fetchall(conn, """
-            SELECT m.nom_complet, m.whatsapp,
+            SELECT m.nom_complet, m.whatsapp, m.score_confiance,
                    af.jours_retard, af.montant_du, af.type_alerte
             FROM alertes_fugue af JOIN membres m ON m.id=af.membre_id
             WHERE af.tontine_id=%s AND af.traite=0
@@ -1208,6 +1209,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"⚠️ *{f['nom_complet']}* | {f['whatsapp']}\n"
                 f"   Retard: {f['jours_retard']}j | Doit: {f['montant_du']:,}F\n"
                 f"   Alerte: {f['type_alerte']}"
+                + (f" | Score: {f['score_confiance']}" if est_owner(wa) else "")
             )
         lines.append("\n_Tapez *10* pour saisir une caution._")
         return "\n".join(lines)

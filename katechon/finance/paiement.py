@@ -1500,7 +1500,7 @@ def _get_retardataires(conn, tontine_id: int) -> list:
               WHERE tontine_id=%s AND type_transaction='Cotisation'
                 AND statut='Confirmee' AND date_heure::date=CURRENT_DATE
           )
-        ORDER BY m.score_confiance ASC
+        ORDER BY m.nom_complet, m.id   -- jamais par score : la liste part dans le groupe
     """, (tontine_id, tontine_id))
     if not sans_paiement_du_jour:
         return sans_paiement_du_jour
