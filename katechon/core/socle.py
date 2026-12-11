@@ -548,7 +548,7 @@ def incrementer_tentatives_fraude(membre_id: int, raison: str):
             q(conn,
               "UPDATE membres SET statut_global='Banni', blackliste=1 WHERE id=%s",
               (membre_id,))
-            _update_score_confiance(conn, membre_id, set_val=0, raison="Bannissement automatique — fraude")
+            _update_score_confiance(conn, membre_id, set_val=0, raison="Bannissement automatique, fraude")
             q(conn, """INSERT INTO sanctions (membre_id, type_sanction, notes)
                        VALUES (%s,'Blocage_permanent',%s)""",
               (membre_id, f"Auto-bannissement après {row['tentatives_fraude']} tentatives"))
@@ -562,7 +562,7 @@ def incrementer_tentatives_fraude(membre_id: int, raison: str):
             conn.commit()
             log_audit("BANNISSEMENT_AUTO", f"{row['nom_complet']} banni", row["whatsapp"])
             wa_admin(
-                f"🚨 *MEMBRE BANNI — BADF Ltd*\n"
+                f"🚨 *MEMBRE BANNI, BADF Ltd*\n"
                 f"👤 {row['nom_complet']} | {row['whatsapp']}\n"
                 f"Raison : {row['tentatives_fraude']} tentatives de fraude\n"
                 f"Dernière : {raison}"
@@ -585,7 +585,7 @@ def _alerter_burst_fraude():
         release_conn(conn)
         if row and row["nb"] >= 5:
             wa_owner(
-                f"🚨 *ALERTE COORDONNÉE — BADF Ltd*\n"
+                f"🚨 *ALERTE COORDONNÉE, BADF Ltd*\n"
                 f"{row['nb']} tentatives de fraude détectées en 1h.\n"
                 f"Vérifier audit_log immédiatement."
             )

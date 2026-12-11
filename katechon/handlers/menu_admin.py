@@ -230,7 +230,7 @@ def _passer_a_cotisation_suivante(sess: dict, tid: int, tnom: str, msg_resultat:
         sess.pop("cotis_restantes", None)
         return (
             f"{msg_resultat}\n\n"
-            f"✅ *Toutes les cotisations traitées — {tnom}*\n\n"
+            f"✅ *Toutes les cotisations traitées, {tnom}*\n\n"
             f"_Retour au menu admin._\n\n"
             + MENU_ADMIN_TXT
         )
@@ -262,9 +262,9 @@ def _passer_a_cotisation_suivante(sess: dict, tid: int, tnom: str, msg_resultat:
     return (
         f"{msg_resultat}\n\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"📋 *COTISATION SUIVANTE — {tnom}*\n"
+        f"📋 *COTISATION SUIVANTE, {tnom}*\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"🔖 *#{c['id']}* — {c['nom_complet']}{places_txt}\n"
+        f"🔖 *#{c['id']}*, {c['nom_complet']}{places_txt}\n"
         f"   💰 {c['montant_declare']:,} FCFA\n"
         f"   📅 Soumise : {dt}\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -393,7 +393,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             heures = int(dette_bloquante["heures"] or 0)
             jours  = heures // 24
             return (
-                f"🔴 *ACCÈS SUSPENDU — BADF Ltd*\n"
+                f"🔴 *ACCÈS SUSPENDU, BADF Ltd*\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                 f"Votre accès au menu admin est bloqué en raison d'une dette BADF "
                 f"impayée depuis *{jours} jours*.\n\n"
@@ -402,7 +402,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 f"  MTN    : *{NUMERO_BADF_MTN}*\n"
                 f"  Orange : *{NUMERO_BADF_ORANGE}*\n\n"
                 f"Envoyez *PAIEMENT_BADF <code>* au bot pour débloquer votre accès.\n\n"
-                f"_KATECHON OS — BADF Ltd_"
+                f"_KATECHON OS, BADF Ltd_"
             )
 
     # ── Décision de l'admin sur une alerte Trust Graph : DERNIER / BLOQUER / LAISSER <réf> [raison] ──
@@ -669,7 +669,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         # Notifier les autres admins
         for adm in autres_admins:
             wa_prive(adm["whatsapp"],
-                f"ℹ️ *LISTE MISE À JOUR — {t3['nom'] if t3 else tnom}*\n\n"
+                f"ℹ️ *LISTE MISE À JOUR, {t3['nom'] if t3 else tnom}*\n\n"
                 f"L'administrateur *{wa}* vient d'enregistrer "
                 f"une liste de *{nb_ok} passage(s)*.\n\n"
                 f"Tapez *admin* puis *3* pour la consulter."
@@ -692,7 +692,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             log.error(f"❌ Publication de la liste au groupe, tontine {tid} : {e}")
 
         return (
-            f"✅ *LISTE ENREGISTRÉE — {tnom or 'Tontine'}*\n"
+            f"✅ *LISTE ENREGISTRÉE, {tnom or 'Tontine'}*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"*{nb_ok} passage(s) enregistré(s) :*\n\n"
             f"{recap}"
@@ -726,7 +726,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         release_conn(conn)
         taux = int(nb_p / nb_a * 100) if nb_a else 0
         return (
-            f"📊 *RAPPORT — {tnom}*\n"
+            f"📊 *RAPPORT, {tnom}*\n"
             f"🗓️ {datetime.now().strftime('%d/%m/%Y %H:%M')}\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
             f"👥 Membres actifs : {nb_a}\n"
@@ -749,7 +749,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         release_conn(conn)
         total   = len(membres)
         actifs  = sum(1 for m in membres if m["statut"] == "Actif")
-        lines   = [f"👥 *MEMBRES — {tnom}*\nTotal:{total} | Actifs:{actifs}\n"]
+        lines   = [f"👥 *MEMBRES, {tnom}*\nTotal:{total} | Actifs:{actifs}\n"]
         for m in membres[:25]:
             risk = "🔴" if m["score_confiance"] < 50 else ("🟡" if m["score_confiance"] < 75 else "🟢")
             st   = "✅" if m["statut"] == "Actif" else "⚠️"
@@ -771,7 +771,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             ORDER BY lp.ordre
         """, (tid, t["cycle_actuel"]))
         release_conn(conn)
-        lines = [f"📋 *ORDRE DE BOUFFAGE — {tnom}* | Cycle {t['cycle_actuel']}\n"]
+        lines = [f"📋 *ORDRE DE BOUFFAGE, {tnom}* | Cycle {t['cycle_actuel']}\n"]
         for p in passages:
             s    = {"Paye": "✅", "En_attente": "⏳", "Notifie": "🔔",
                     "Intercepte": "🚫", "Cede": "🔄"}.get(p["statut"], "❓")
@@ -782,7 +782,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             lines.append(
                 f"{str(p['ordre']).zfill(2)}- {s}{risk} {nom}{lien}{date}"
             )
-        return "\n".join(lines) if passages else f"⚠️ Aucune liste enregistrée — {tnom}\nUtilisez l'option 16 pour envoyer la liste."
+        return "\n".join(lines) if passages else f"⚠️ Aucune liste enregistrée pour {tnom}\nUtilisez l'option 16 pour envoyer la liste."
 
     # ── Option 4 : Modifier ordre / Forcer cashout ───────────────────────
     elif texte == "4" and sess["etape"] == "menu":
@@ -802,11 +802,11 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             sess["etape"] = "choix_opt4"
             sess["data"]["cashout_expire"] = dict(expire)
             return (
-                f"⚙️ *OPTION 4 — {tnom}*\n\n"
+                f"⚙️ *OPTION 4, {tnom}*\n\n"
                 f"Que souhaitez-vous faire ?\n\n"
                 f"*1* → Modifier l'ordre de passage d'un membre\n"
                 f"*2* → Forcer le cashout de *{expire['nom_complet']}* "
-                f"_(bouffage expiré sans réponse — {expire['montant']:,} FCFA)_\n\n"
+                f"_(bouffage expiré sans réponse, {expire['montant']:,} FCFA)_\n\n"
                 f"Tapez *0* pour annuler."
             )
         else:
@@ -833,7 +833,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 return "❌ Aucun cashout expiré trouvé."
             sess["etape"] = "forcer_cashout_num"
             return (
-                f"💸 *FORCER CASHOUT — {expire['nom_complet']}*\n\n"
+                f"💸 *FORCER CASHOUT, {expire['nom_complet']}*\n\n"
                 f"Montant : *{expire['montant']:,} FCFA*\n\n"
                 f"Entrez le numéro Mobile Money du bénéficiaire :\n\n"
                 f"  *MTN +237690XXXXXX*\nou\n  *ORANGE +237699XXXXXX*\n\n"
@@ -964,7 +964,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                              "modif_pass_id": passage["id"], "modif_ordre_actuel": passage["ordre"]})
         sess["etape"] = "modif_ordre_nouv"
         return (
-            f"👤 *{m['nom_complet']}* — Ordre actuel : n°{passage['ordre']}\n\n"
+            f"👤 *{m['nom_complet']}*, ordre actuel : n°{passage['ordre']}\n\n"
             f"Entrez le *nouvel ordre* (numéro de position) :"
         )
 
@@ -1154,14 +1154,14 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             "ORDER BY date_sanction DESC LIMIT 5", (m["id"], tid))
         release_conn(conn)
         lines = [
-            f"🔍 *HISTORIQUE — {m['nom_complet']}*",
+            f"🔍 *HISTORIQUE, {m['nom_complet']}*",
             f"📱 {num} | Score: {m['score_confiance']}/100",
             f"Statut: {m['statut_global']}",
             f"Bouffages: {m['nb_bouffages']} | Caution bloquée: {caution:,} FCFA\n",
             "*Tontines :*"
         ]
         for a in adhs:
-            lines.append(f"  • {a['nom']} — {a['statut']} ({a['nombre_places']}p, +{a['jours_avance']}j avance)")
+            lines.append(f"  • {a['nom']}, {a['statut']} ({a['nombre_places']}p, +{a['jours_avance']}j avance)")
         lines.append("\n*20 dernières transactions :*")
         for t in txs:
             date = t["date_heure"].strftime("%d/%m %H:%M") if t["date_heure"] else "?"
@@ -1172,7 +1172,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             lines.append("\n*Sanctions :*")
             for s in sanctions:
                 date = s["date_sanction"].strftime("%d/%m/%Y") if s["date_sanction"] else "?"
-                lines.append(f"  ⚠️ {date} {s['type_sanction']} — {s['notes'] or ''}")
+                lines.append(f"  ⚠️ {date} {s['type_sanction']}, {s['notes'] or ''}")
         sess["etape"] = "menu"
         return "\n".join(lines)
 
@@ -1202,8 +1202,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         """, (tid,))
         release_conn(conn)
         if not fug:
-            return f"✅ Aucun fugitif post-bouffage — *{tnom}*."
-        lines = [f"🚨 *FUGITIFS — {tnom}*\n"]
+            return f"✅ Aucun fugitif post-bouffage dans *{tnom}*."
+        lines = [f"🚨 *FUGITIFS, {tnom}*\n"]
         for f in fug:
             lines.append(
                 f"⚠️ *{f['nom_complet']}* | {f['whatsapp']}\n"
@@ -1316,7 +1316,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         release_conn(conn)
         wa_prive(d["cas_wa"], _t("cas.echelonnement", langue_ou_fr(d["cas_wa"]), nom=tnom, nb=nb, montant=mont))
         sess["etape"] = "menu"
-        return f"✅ Échelonnement : *{d['cas_mbr_nom']}* — {nb}×{mont:,} FCFA."
+        return f"✅ Échelonnement : *{d['cas_mbr_nom']}*, {nb}×{mont:,} FCFA."
 
     # ── Cession de place ───────────────────────────────────────────────────
     elif sess.get("etape") == "cession_wa":
@@ -1462,7 +1462,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         release_conn(conn)
         log_audit("EXCLUSION", f"{d['cas_mbr_nom']} — {raison}", d["cas_wa"])
         wa_prive(d["cas_wa"],
-            f"🚫 *EXCLUSION — KATECHON OS*\n"
+            f"🚫 *EXCLUSION, KATECHON OS*\n"
             f"Vous avez été exclu définitivement de la tontine *{tnom}*.\n"
             f"Raison : {raison}\n\n" + msg_dissuasion(wa)
         )
@@ -1504,7 +1504,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             conn,
             membre_id  = m["id"],
             tontine_id = tid,
-            raison     = "Saisie manuelle par admin — fugitif"
+            raison     = "Saisie manuelle par admin, fugitif"
         )
         montant_saisi = res.get("caution", 0)
         compense      = res.get("compense", 0)
@@ -1514,22 +1514,22 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         q(conn, """UPDATE membres
                    SET statut_global='Banni', blackliste=1
                    WHERE id=%s""", (m["id"],))
-        _update_score_confiance(conn, m["id"], set_val=0, raison="Bannissement — fugue post-bouffage")
+        _update_score_confiance(conn, m["id"], set_val=0, raison="Bannissement, fugue post-bouffage")
         q(conn, """INSERT INTO sanctions
                    (membre_id, tontine_id, type_sanction, montant_penalite, notes)
-                   VALUES (%s,%s,'Blocage_permanent',%s,'Saisie caution fugitif — réserve BADF')""",
+                   VALUES (%s,%s,'Blocage_permanent',%s,'Saisie caution fugitif, réserve BADF')""",
           (m["id"], tid, caution["montant"]))
         q(conn, """UPDATE alertes_fugue SET traite=1
                    WHERE membre_id=%s AND tontine_id=%s""", (m["id"], tid))
         conn.commit()
         release_conn(conn)
         # Kick automatique du groupe si bot est admin
-        kick_ok  = kick_membre_si_bot_admin(m["id"], tid, "Fugitif — caution saisie")
+        kick_ok  = kick_membre_si_bot_admin(m["id"], tid, "Fugitif, caution saisie")
         kick_txt = "\n🚪 Membre retiré du groupe." if kick_ok else ""
 
         sess["etape"] = "menu"
         return (
-            f"✅ *CAUTION SAISIE — {tnom}*\n\n"
+            f"✅ *CAUTION SAISIE, {tnom}*\n\n"
             f"Fugitif        : *{m['nom_complet']}*\n"
             f"Caution saisie : *{montant_saisi:,} FCFA*\n\n"
             f"Utilisation :\n"
@@ -1621,7 +1621,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         sess["etape"]          = "ordre_init_saisie"
         sess["data"]["ordre_membres"] = membres
         return (
-            f"📋 *ORDRE INITIAL DE BOUFFAGE — {tnom}*\n"
+            f"📋 *ORDRE INITIAL DE BOUFFAGE, {tnom}*\n"
             f"_Réordonne les membres inscrits. Pour envoyer la liste datée "
             f"(01- Prénom JJ/MM/AA), utilisez l'option *16*._\n\n"
             f"Membres actuels ({len(membres)}) :\n{liste}\n\n"
@@ -1691,7 +1691,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         )
         sess["etape"] = "menu"
         return (
-            f"✅ *ORDRE DE BOUFFAGE ENREGISTRÉ — {tnom}*\n\n"
+            f"✅ *ORDRE DE BOUFFAGE ENREGISTRÉ, {tnom}*\n\n"
             f"{recap}\n\n"
             f"_Cet ordre prend effet immédiatement._"
         )
@@ -1710,7 +1710,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         release_conn(conn)
         sess["etape"] = "config_heures"
         return (
-            f"🕐 *CONFIGURATION DES HEURES — {tnom}*\n"
+            f"🕐 *CONFIGURATION DES HEURES, {tnom}*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"Heures actuelles :\n"
             f"  1️⃣  Ouverture cotisations : *{t['heure_ouverture'] or '05:00'}*\n"
@@ -1744,7 +1744,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         sess["data"]["heure_label"] = label
         sess["etape"] = "saisie_heure"
         return (
-            f"✏️ *{label.upper()} — {tnom}*\n\n"
+            f"✏️ *{label.upper()}, {tnom}*\n\n"
             f"_{explication}_\n\n"
             f"Entrez la nouvelle heure au format *HH:MM*\n"
             f"Exemples : *05:00* · *12:30* · *18:00*\n\n"
@@ -1761,7 +1761,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
                 "FROM tontines WHERE id=%s", (tid,))
             release_conn(conn)
             return (
-                f"🕐 *CONFIGURATION DES HEURES — {tnom}*\n"
+                f"🕐 *CONFIGURATION DES HEURES, {tnom}*\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                 f"  1️⃣  Ouverture cotisations : *{t['heure_ouverture'] or '05:00'}*\n"
                 f"  2️⃣  Limite cotisations    : *{t['heure_limite']    or '18:00'}*\n"
@@ -1850,7 +1850,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         sess["etape"] = "menu"
         return (
             f"✅ *{label}* mise à jour : *{heure_str}*\n\n"
-            f"Récapitulatif — {tnom} :\n"
+            f"Récapitulatif pour {tnom} :\n"
             f"  🕐 Ouverture : *{t_new['heure_ouverture']}*\n"
             f"  🕐 Limite    : *{t_new['heure_limite']}*\n"
             f"  🕐 Rappel    : *{t_new['heure_rappel']}*\n"
@@ -1890,7 +1890,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         sess["etape"] = "ma_cotisation"
         sess["ma_cotisation"] = {"membre_id": adh["id"], "nom": adh["nom_complet"], "montant": montant}
         sess["ma_cotisation_question"] = (
-            f"💵 *Ma cotisation — {tnom}*\n\n"
+            f"💵 *Ma cotisation, {tnom}*\n\n"
             f"Confirmez-vous avoir mis *{montant:,} FCFA* dans la caisse ?\n"
             f"_(le numéro de collecte est le vôtre : pas de capture à envoyer)_\n\n"
             f"Répondez *OUI* pour l'enregistrer, ou *NON* pour annuler.")
@@ -1952,7 +1952,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         finally:
             release_conn(conn)
         sess["etape"], sess["data"] = "attente_liste", {}
-        tete = (f"📋 *Liste de bouffage — {tnom}*\n"
+        tete = (f"📋 *Liste de bouffage, {tnom}*\n"
                 f"Cycle {(t16 or {}).get('cycle_actuel') or 1} · {nb16} membre{'s' if nb16 > 1 else ''} "
                 f"actif{'s' if nb16 > 1 else ''}\n\n")
         if lignes16:
@@ -1981,7 +1981,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
 
         if not en_attente:
             return (
-                f"✅ *Aucune cotisation en attente — {tnom}*\n\n"
+                f"✅ *Aucune cotisation en attente, {tnom}*\n\n"
                 f"Toutes les cotisations ont été traitées."
             )
 
@@ -1997,9 +1997,9 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
 
         _fmp = f"   💼 FMP : {c['fmp_du']:,} FCFA\n" if FRAIS_FMP > 0 else ""
         return (
-            f"📋 *COTISATION 1/{total} — {tnom}*\n"
+            f"📋 *COTISATION 1/{total}, {tnom}*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"🔖 *#{c['id']}* — {c['nom_complet']}{places_txt}\n"
+            f"🔖 *#{c['id']}*, {c['nom_complet']}{places_txt}\n"
             f"   💰 {c['montant_declare']:,} FCFA\n"
             f"{_fmp}"
             f"   📅 Soumise : {dt}\n"
@@ -2143,7 +2143,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             parts = texte.strip().split(None, 2)
             if len(parts) < 2 or not parts[1].isdigit():
                 return "❌ Format : *BOUFFAGE_COMPLET 42 raison*"
-            raison = parts[2] if len(parts) > 2 else "Cas exceptionnel — décision admin"
+            raison = parts[2] if len(parts) > 2 else "Cas exceptionnel, décision admin"
         else:
             parts = texte.strip().split()
             if len(parts) < 2 or not parts[1].isdigit():
@@ -2309,10 +2309,10 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             # DM au membre retiré seulement s'il est enregistré en base
             if membre:
                 wa_prive(membre["whatsapp"],
-                    f"🚪 *{tontine['nom']} — BADF Ltd*\n\n"
+                    f"🚪 *{tontine['nom']}, BADF Ltd*\n\n"
                     f"Vous avez été retiré de ce groupe par l\'administration.\n"
                     f"Motif : _{raison}_\n\n"
-                    f"_Katechon OS — BADF Ltd_"
+                    f"_Katechon OS, BADF Ltd_"
                 )
             note = ("\n_Son compte reste actif en base. "
                     "Utilisez option 5 pour suspendre ou option 9E pour exclure._"
@@ -2331,7 +2331,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     # ── Option 0 : Aide admin ────────────────────────────────────────────
     elif texte == "0" and sess["etape"] == "menu":
         return (
-            "ℹ️ *AIDE ADMIN — KATECHON OS*\n"
+            "ℹ️ *AIDE ADMIN, KATECHON OS*\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
             "• *admin [NOM]* → ouvrir menu admin\n"
             "• *KICK +237XXXXXXXXX* → retirer du groupe\n"
