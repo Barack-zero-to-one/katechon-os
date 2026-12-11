@@ -192,14 +192,15 @@ Phase 2 protects ROSCA savings against inflation. The float of each tontine, the
 |---|--------|-------|
 | 1 | **USDC conversion spread** | Basis-point margin on each fiat ↔ USDC conversion |
 | 2 | **Shared yield** | Yield earned on idle ROSCA float in USDC, shared between the members and the protocol |
+| 3 | **Credit underwriting** | Origination fee on USDC micro-loans priced by Trust Graph score |
 
 ---
 
-## Phase 3: ACHILLE OS, Prompt to Pay
+## Phase 3: ACHILLE OS, Cross-Border Payments
 
-ACHILLE OS is the continuation of KATECHON OS: a simple prompt on WhatsApp moves money across borders in USDC, and the user never has to know what crypto is.
+ACHILLE OS is the continuation of KATECHON OS: cross-border payments. A simple prompt on WhatsApp sends money from one country to another in USDC, and the user never has to know what crypto is.
 
-**P2P.** The user writes on WhatsApp "send 20 dollars to +225 XXXXXXXXXX". He validates the USSD push on his phone through MoMo or Orange Money, and the recipient in Côte d'Ivoire receives the money in under 5 seconds, with a PDF receipt generated on the fly.
+**P2P across borders.** From Cameroon, the user writes on WhatsApp "send 20 dollars to +225 XXXXXXXXXX". He validates the USSD push on his phone through MoMo or Orange Money, and the recipient in Côte d'Ivoire receives the money in under 5 seconds, with a PDF receipt generated on the fly.
 
 **B2B settlement.** An importer pays his supplier in China, or in any other country of massive imports, from his own currency. ACHILLE OS computes the exchange rate from his currency (FCFA for example), he validates the push, and the supplier is settled via USDC through an RMB partner, with no bank card.
 
