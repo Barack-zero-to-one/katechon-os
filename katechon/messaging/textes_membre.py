@@ -59,12 +59,12 @@ FR_MEMBRE = {
                         "Bonjour *{membre}*,{places}\n\n"
                         "Votre reçu de *{montant:,} FCFA* a été transmis à votre admin.\n\n"
                         f"Vous serez notifié dès validation.\n\n{_PRO}"),
-    "recu.enregistre_ecart": ("📸 *Reçu enregistré — {nom}*\n\n"
+    "recu.enregistre_ecart": ("📸 *Reçu enregistré, {nom}*\n\n"
                               "Bonjour *{membre}*,{places}\n\n"
                               "Votre reçu montre *{lu:,} FCFA* alors que *{attendu:,} FCFA* sont attendus.\n"
                               "Il a été transmis à votre admin, qui vérifiera le paiement.\n\n"
                               f"Vous serez notifié dès validation.\n\n{_PRO}"),
-    "recu.enregistre_non_lu": ("📸 *Reçu enregistré — {nom}*\n\n"
+    "recu.enregistre_non_lu": ("📸 *Reçu enregistré, {nom}*\n\n"
                                "Bonjour *{membre}*,{places}\n\n"
                                "Votre reçu a été transmis à votre admin.\n"
                                "Le montant n'a pas pu être lu : votre admin le vérifie (*{attendu:,} FCFA* attendus).\n\n"
@@ -312,12 +312,12 @@ EN_MEMBRE = {
                         "Hello *{membre}*,{places}\n\n"
                         "Your receipt of *{montant:,} FCFA* has been sent to your admin.\n\n"
                         f"You will be notified once it is approved.\n\n{_PRO_EN}"),
-    "recu.enregistre_ecart": ("📸 *Receipt recorded — {nom}*\n\n"
+    "recu.enregistre_ecart": ("📸 *Receipt recorded, {nom}*\n\n"
                               "Hello *{membre}*,{places}\n\n"
                               "Your receipt shows *{lu:,} FCFA* while *{attendu:,} FCFA* are expected.\n"
                               "It has been sent to your admin, who will check the payment.\n\n"
                               f"You will be notified once it is approved.\n\n{_PRO_EN}"),
-    "recu.enregistre_non_lu": ("📸 *Receipt recorded — {nom}*\n\n"
+    "recu.enregistre_non_lu": ("📸 *Receipt recorded, {nom}*\n\n"
                                "Hello *{membre}*,{places}\n\n"
                                "Your receipt has been sent to your admin.\n"
                                "The amount could not be read: your admin checks it (*{attendu:,} FCFA* expected).\n\n"
