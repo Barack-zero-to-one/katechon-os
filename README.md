@@ -180,9 +180,9 @@ One protocol. Every informal economy. No competitor has built cross-ROSCA infras
 
 ---
 
-## Phase 2: ACHILLE OS, Cross-Border Payments in USDC
+## Phase 2: The USDC Layer
 
-ACHILLE OS is the continuation of KATECHON OS: the same WhatsApp distribution, the same Trust Graph, now applied to cross-border payments. A trader in Douala who pays a supplier in China, or in any other Global South country, simply writes it on WhatsApp, for example "pay my supplier in Guangzhou 2,000,000 FCFA". ACHILLE OS converts the local mobile money into USDC, moves it across the border and pays the supplier out in his own currency. The user never sees a wallet, a seed phrase or a token: he sends a prompt, he gets a receipt. Crypto stays invisible, the stable dollar rail does the work underneath. The Trust Graph built inside the tontines becomes the identity and risk layer of every payment.
+Phase 2 protects ROSCA savings against inflation. The float of each tontine, the money collected and waiting for its payout, is held in USDC instead of a local currency that loses value, and the yield earned on that idle float is shared between the members and the protocol. Members never touch crypto: they contribute and get paid with the mobile money they already use.
 
 ---
 
@@ -190,9 +190,18 @@ ACHILLE OS is the continuation of KATECHON OS: the same WhatsApp distribution, t
 
 | # | Source | Model |
 |---|--------|-------|
-| 1 | **Conversion spread** | Margin on each local currency to USDC to supplier currency conversion |
-| 2 | **Transfer fee** | Fixed fee per cross-border supplier payment |
-| 3 | **Trade credit** | Fee on supplier payments advanced to traders, priced by Trust Graph score |
+| 1 | **USDC conversion spread** | Basis-point margin on each fiat ↔ USDC conversion |
+| 2 | **Shared yield** | Yield earned on idle ROSCA float in USDC, shared between the members and the protocol |
+
+---
+
+## Phase 3: ACHILLE OS, Prompt to Pay
+
+ACHILLE OS is the continuation of KATECHON OS: a simple prompt on WhatsApp moves money across borders in USDC, and the user never has to know what crypto is.
+
+**P2P.** The user writes on WhatsApp "send 20 dollars to +225 XXXXXXXXXX". He validates the USSD push on his phone through MoMo or Orange Money, and the recipient in Côte d'Ivoire receives the money in under 5 seconds, with a PDF receipt generated on the fly.
+
+**B2B settlement.** An importer pays his supplier in China, or in any other country of massive imports, from his own currency. ACHILLE OS computes the exchange rate from his currency (FCFA for example), he validates the push, and the supplier is settled via USDC through an RMB partner, with no bank card.
 
 ---
 
@@ -211,7 +220,7 @@ c0a93fa  feat: message intro tontine en cours: dissuasion comportementale compl�
 
 ## 5 Structural Moats
 
-1. **Trust Graph**: the strongest moat. 24 to 36 months of irreplicable behavioral data. First behavioral credit bureau for Global South populations that traditional rating agencies have never seen. Builds only with time, impossible to buy or copy. In Phase 2, it becomes a compounding flywheel: more members generate more behavioral data, which enables safer and cheaper cross-border payments through ACHILLE OS, which attracts more members. The same self-reinforcing dynamic Stripe built on fraud data, applied to the 400M-person unbanked segment.
+1. **Trust Graph**: the strongest moat. 24 to 36 months of irreplicable behavioral data. First behavioral credit bureau for Global South populations that traditional rating agencies have never seen. Builds only with time, impossible to buy or copy. From Phase 2, it becomes a compounding flywheel: more members bring more behavioral data and more float; the float earns shared yield in USDC, the data secures every ACHILLE OS payment, and both attract more members. The same self-reinforcing dynamic Stripe built on fraud data, applied to the 400M-person unbanked segment.
 
 2. **2G-native**: absolute technical barrier. Zero tech competitor capable of serving this market. Silicon Valley cannot architect below 4G. By design here.
 
