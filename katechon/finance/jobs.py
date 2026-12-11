@@ -46,11 +46,11 @@ from katechon.core.socle import (
     est_owner,
     get_tontines_admin,
 )
-from katechon.finance.paiement import (_get_retardataires, cotisations_manquantes_du_cycle,
+from katechon.finance.paiement import (_get_retardataires, nb_membres_cotisants, groupe_a_l_arret, cotisations_manquantes_du_cycle,
                                       declencher_bouffage_manuel)
 from katechon.finance.trust_graph import (_update_score_confiance, calculer_score_risque_fugue,
                                           enregistrer_issue, journaliser_score, probabilite_mesuree, texte_faits,
-                                          argent_en_jeu, texte_argent)
+                                          argent_en_jeu, texte_argent, ligne_pourcentage)
 from katechon.messaging.messages import MSG_DISSUASION
 from katechon.core.langue import langue_ou_fr
 from katechon.messaging.i18n import t as _t
@@ -165,7 +165,7 @@ def traiter_bouffages_suspects_expires():
                            (membre_id, tontine_id, montant, motif)
                            VALUES (%s,%s,%s,%s)""",
                   (membre_id, tontine_id, dette_residuelle,
-                   "Dette résiduelle — bouffage suspect non débloqué"))
+                   "Dette résiduelle, bouffage suspect non débloqué"))
 
             # Virer le reliquat au membre si positif
             a_virer = None
@@ -180,11 +180,11 @@ def traiter_bouffages_suspects_expires():
                 # Pas de commit ici : il libérerait le verrou du tour avant l'interception.
                 # L'ordre de virement part après le commit (rien d'annoncé s'il échoue).
                 a_virer = (tontine_id,
-                    f"💳 *À VIRER AU MEMBRE — {p['tontine_nom']}*\n\n"
+                    f"💳 *À VIRER AU MEMBRE, {p['tontine_nom']}*\n\n"
                     f"Membre : *{p['nom_complet']}*\n"
                     f"Montant net après déduction dettes : *{solde_membre:,} FCFA*\n\n"
                     f"Virez ce montant sur son numéro Mobile Money.\n"
-                    f"_Katechon OS — BADF Ltd_"
+                    f"_Katechon OS, BADF Ltd_"
                 )
 
             # Marquer le passage comme intercepté
@@ -208,7 +208,7 @@ def traiter_bouffages_suspects_expires():
 
             # Notifier l'admin
             wa_admins_tontine(tontine_id,
-                f"⚖️ *BOUFFAGE SUSPECT TRAITÉ — {p['tontine_nom']}*\n"
+                f"⚖️ *BOUFFAGE SUSPECT TRAITÉ, {p['tontine_nom']}*\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                 f"Membre    : *{p['nom_complet']}*\n"
                 f"Dettes    : IRA {dettes_ira:,} + Cotis {dette_cotis:,} = "
@@ -216,7 +216,7 @@ def traiter_bouffages_suspects_expires():
                 f"{couverture_txt}\n\n"
                 f"Son compte est suspendu.\n"
                 f"Pour le réactiver : option 5 du menu admin.\n\n"
-                f"_Katechon OS — BADF Ltd_"
+                f"_Katechon OS, BADF Ltd_"
             )
 
             # Notifier le membre
@@ -412,7 +412,7 @@ def notifier_prochain_bouffage():
                         log.error(f"⚠️ bouffage passage#{p.get('id')} traité (versé ou bloqué), notifications incomplètes : {e}")
                         try:
                             wa_owner(
-                                f"⚠️ *AVIS INCOMPLET — {t['nom']}*\n\n"
+                                f"⚠️ *AVIS INCOMPLET, {t['nom']}*\n\n"
                                 f"Le bouffage de *{p.get('nom_complet') or p.get('nickname') or '?'}* "
                                 f"(passage #{p.get('id')}) est enregistré, mais ses messages n'ont pas "
                                 f"tous été envoyés. Vérifiez que le membre et les admins ont reçu l'avis ; "
@@ -440,7 +440,7 @@ def notifier_prochain_bouffage():
                         # reprendra ce tour : le owner (prévenu sans passer par la base) vérifie.
                         try:
                             wa_owner(
-                                f"🛑 *PANNE DE BASE — {t['nom']}*\n\n"
+                                f"🛑 *PANNE DE BASE, {t['nom']}*\n\n"
                                 f"Le bouffage de *{p.get('nom_complet') or p.get('nickname') or '?'}* "
                                 f"(passage #{p.get('id')}) a échoué : base injoignable. Relance "
                                 f"automatique en cours. Si la panne dure, vérifiez ce tour une fois la "
@@ -452,7 +452,7 @@ def notifier_prochain_bouffage():
                         raise
                     log.error(f"❌ bouffage passage#{p.get('id')} tontine#{t['id']} : {e}")
                     alerte = (
-                        f"⚠️ *BOUFFAGE NON DÉCLENCHÉ — {t['nom']}*\n\n"
+                        f"⚠️ *BOUFFAGE NON DÉCLENCHÉ, {t['nom']}*\n\n"
                         f"Le bouffage de *{p.get('nom_complet') or p.get('nickname') or '?'}* "
                         f"(passage #{p.get('id')}) n'a pas pu être déclenché : erreur technique.\n"
                         f"Il sera réessayé automatiquement à la prochaine heure de bouffage : "
@@ -525,7 +525,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
         if not rattrapage:
             # Le tour du jour ne serait repris par aucun passage suivant : on prévient.
             alerte = (
-                f"⚠️ *BOUFFAGE DU JOUR NON VERSÉ — {t['nom']}*\n\n"
+                f"⚠️ *BOUFFAGE DU JOUR NON VERSÉ, {t['nom']}*\n\n"
                 f"Le passage #{passage['id']} a été modifié pendant son traitement "
                 f"(nouvelle liste, cession ou blocage) : il n'a pas été versé.\n"
                 f"Vérifiez la liste ; le owner BADF est prévenu."
@@ -549,7 +549,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
         conn.rollback()
         try:
             wa_admins_tontine(t["id"],
-                f"⚠️ *BOUFFAGE APPROUVÉ NON VERSÉ — {t['nom']}*\n\n"
+                f"⚠️ *BOUFFAGE APPROUVÉ NON VERSÉ, {t['nom']}*\n\n"
                 f"*{passage.get('nom_complet') or '?'}* n'est plus actif dans la tontine "
                 f"(suspendu, banni ou sorti) : son bouffage approuvé (passage #{passage['id']}) "
                 f"n'est pas versé.\n\n"
@@ -570,7 +570,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
         conn.rollback()
         try:
             wa_admins_tontine(t["id"],
-                f"⏸️ *BOUFFAGE APPROUVÉ SUSPENDU — {t['nom']}*\n\n"
+                f"⏸️ *BOUFFAGE APPROUVÉ SUSPENDU, {t['nom']}*\n\n"
                 f"Un autre tour de *{passage.get('nom_complet') or '?'}* vient d'être bloqué "
                 f"par le contrôle suspect : son bouffage approuvé (passage #{passage['id']}) "
                 f"n'est pas versé tant que ce blocage n'est pas levé (DEBLOQUER), "
@@ -586,12 +586,12 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
         conn.rollback()   # libère le verrou du tour avant l'envoi
         try:
             wa_admins_tontine(t["id"],
-                f"⛔ *BOUFFAGE RETENU PAR L'ADMIN — {t['nom']}*\n\n"
+                f"⛔ *BOUFFAGE RETENU PAR L'ADMIN, {t['nom']}*\n\n"
                 f"Le bouffage de *{passage.get('nom_complet') or '?'}* prévu aujourd'hui n'est pas versé "
                 f"(retenu le {passage['bloque_admin_le']:%d/%m}).\n\n"
                 f"Pour le verser : *DEBLOQUER {passage['id']}* dans le menu admin.\n"
                 f"Pour le passer en fin de liste : répondez *DERNIER* à l'alerte de 05:33.\n\n"
-                f"_Katechon OS — BADF Ltd_")
+                f"_Katechon OS, BADF Ltd_")
         except Exception as e:
             log.error(f"rappel bouffage retenu #{passage['id']} : {e}")
         return
@@ -601,7 +601,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
         conn.rollback()   # libère le verrou du tour avant l'envoi
         try:
             wa_admins_tontine(t["id"],
-                f"⚠️ *BOUFFAGE BLOQUÉ — {t['nom']}*\n\n"
+                f"⚠️ *BOUFFAGE BLOQUÉ, {t['nom']}*\n\n"
                 f"Le bénéficiaire *{passage.get('nickname','?')}* "
                 f"n'est pas encore enrôlé.\n\n"
                 f"Demandez-lui de taper *menu* en DM au bot.")
@@ -625,7 +625,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
                     "SELECT COALESCE(SUM(nombre_places),0) n FROM adhesions WHERE tontine_id=%s AND statut='Actif'",
                     (t["id"],))["n"] * t["montant_place"]
                 alerte = (
-                    f"⛔ *BOUFFAGE RETENU — {t['nom']}*\n\n"
+                    f"⛔ *BOUFFAGE RETENU, {t['nom']}*\n\n"
                     f"Bénéficiaire : *{passage.get('nom_complet') or '?'}* ({motif})\n"
                     f"Cagnotte du tour : *{cagnotte:,} FCFA*, non versée.\n\n"
                     f"Aucun virement ne part tant que ce membre n'est pas actif. "
@@ -665,7 +665,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
             log.error(f"alerte owner blocage #{passage['id']} : {e}")
         try:
             wa_admins_tontine(t["id"],
-                f"🚨 *BOUFFAGE SUSPENDU — {t['nom']}*\n"
+                f"🚨 *BOUFFAGE SUSPENDU, {t['nom']}*\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                 f"Bénéficiaire : *{passage['nom_complet']}*\n\n"
                 f"⚠️ *Comportement suspect détecté :*\n"
@@ -673,7 +673,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
                 f"Le bouffage est *suspendu* en attente de votre validation.\n\n"
                 f"Pour débloquer tapez :\n"
                 f"*admin* → option *DEBLOQUER {passage['id']}*\n\n"
-                f"_Katechon OS — BADF Ltd_"
+                f"_Katechon OS, BADF Ltd_"
             )
         except Exception as e:
             log.error(f"alerte admins blocage #{passage['id']} : {e}")
@@ -691,27 +691,27 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
         # Le bouffage se poursuit (pas de blocage automatique sur une erreur
         # technique), mais l'admin est prévenu pour vérification manuelle.
         wa_admins_tontine(t["id"],
-            f"⚠️ *SCORE DE RISQUE INDISPONIBLE — {t['nom']}*\n\n"
+            f"⚠️ *SCORE DE RISQUE INDISPONIBLE, {t['nom']}*\n\n"
             f"Le calcul du score de risque a échoué pour "
             f"*{passage['nom_complet']}* au moment de son bouffage.\n"
-            f"Le bouffage se poursuit normalement — vérifiez sa situation "
+            f"Le bouffage se poursuit normalement. Vérifiez sa situation "
             f"manuellement si besoin.\n\n"
-            f"_Katechon OS — BADF Ltd_"
+            f"_Katechon OS, BADF Ltd_"
         )
         log_audit("TRUST_GRAPH_ERREUR",
                   f"{passage['nom_complet']} | {t['nom']}", passage.get("whatsapp", ""))
     elif score_trust["niveau"] in ("orange", "rouge") and not approuve:   # déjà décidé par l'admin
         emoji_tg = "🔴" if score_trust["niveau"] == "rouge" else "🟠"
         wa_admins_tontine(t["id"],
-            f"{emoji_tg} *ALERTE TRUST GRAPH — BOUFFAGE IMMINENT — {t['nom']}*\n"
+            f"{emoji_tg} *ALERTE TRUST GRAPH : BOUFFAGE IMMINENT DANS {t['nom']}*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"Bénéficiaire : *{passage['nom_complet']}* {emoji_tg}\n\n"
             f"{texte_faits(score_trust.get('faits'), score_trust['signaux'], '  ')}\n"
-            f"📊 _{probabilite_mesuree(conn, score_trust['score'])}_\n"
+            f"{ligne_pourcentage(probabilite_mesuree(conn, score_trust['score']))}"
             f"{texte_argent(argent_en_jeu(conn, t['id'], passage['id']))}\n"
             f"Le bouffage se déclenche normalement : il est déjà trop tard pour le retenir "
             f"(les décisions DERNIER / BLOQUER se prennent sur l'alerte de 05:33).\n\n"
-            f"_Katechon OS — BADF Ltd_"
+            f"_Katechon OS, BADF Ltd_"
         )
         log_audit("BOUFFAGE_TRUST_ALERTE",
                   f"{passage['nom_complet']} | Score:{score_trust['score']} | {t['nom']}",
@@ -782,7 +782,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
     if reste_du > 0:
         try:
             wa_admins_tontine(t["id"],
-                f"⚠️ *IMPAYÉS SUPÉRIEURS À LA CAGNOTTE — {t['nom']}*\n\n"
+                f"⚠️ *IMPAYÉS SUPÉRIEURS À LA CAGNOTTE, {t['nom']}*\n\n"
                 f"*{passage.get('nom_complet') or '?'}* : les retenues dépassent la cagnotte de "
                 f"*{reste_du:,} FCFA*. Rien ne lui est versé ; ce montant reste dû au groupe.")
         except Exception as e:
@@ -837,10 +837,16 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
     if t.get("whatsapp_groupe") and not rattrapage:   # un rattrapage n'est pas le bouffage du jour
         # Qui bouffe aujourd'hui et demain : des noms, jamais un montant.
         # Un tour retenu ou bloqué n'est jamais annoncé : ce serait révéler la décision.
+        # Le tour d'un membre suspendu, banni ou sorti est gelé : il n'est pas annoncé non plus.
         try:
             demain = fetchall(conn, """SELECT COALESCE(m.nom_complet, lp.nickname) AS nom
                                        FROM liste_passage lp LEFT JOIN membres m ON m.id = lp.membre_id
+                                       LEFT JOIN adhesions a ON a.membre_id = lp.membre_id
+                                                            AND a.tontine_id = lp.tontine_id
                                        WHERE lp.tontine_id=%s AND lp.statut='En_attente'
+                                         AND (lp.membre_id IS NULL
+                                              OR (m.statut_global NOT IN ('Suspendu_global','Banni')
+                                                  AND a.statut IN ('Actif','Pause')))
                                          AND lp.cycle = (SELECT cycle_actuel FROM tontines WHERE id=%s)
                                          AND lp.date_bouffage = %s
                                          AND COALESCE(lp.bloque_suspect, 0) = 0
@@ -920,6 +926,8 @@ def rappel_ouverture():
             continue
         if not _est_jour_cotisation(t):
             continue
+        if groupe_a_l_arret(conn, t["id"]):   # tous suspendus ou bannis : rien à ouvrir
+            continue
         if not _reserver_du_jour(conn, _RESERVER_OUVERTURE, t["id"]):
             continue
         # Récupérer le numéro de collecte de l'admin
@@ -927,7 +935,7 @@ def rappel_ouverture():
             """SELECT numero_collecte FROM admins_groupe
                WHERE tontine_id=%s AND numero_collecte IS NOT NULL LIMIT 1""",
             (t["id"],))
-        num_collecte = admin["numero_collecte"] if admin else "— demandez à votre admin"
+        num_collecte = admin["numero_collecte"] if admin else "à demander à votre admin"
         wa_groupe(t["whatsapp_groupe"] or t["nom"], carte_groupe(
             "🔓", "Dépôts ouverts", t["nom"],
             f"💵 Mise : *{t['montant_place']:,} FCFA*\n"
@@ -954,12 +962,14 @@ def rappel_matin():
             continue
         if not _est_jour_cotisation(t):
             continue
+        if groupe_a_l_arret(conn, t["id"]):
+            continue
         if not _reserver_du_jour(conn, _RESERVER_MATIN, t["id"]):
             continue
         admin = fetchone(conn,
             "SELECT numero_collecte FROM admins_groupe WHERE tontine_id=%s AND numero_collecte IS NOT NULL LIMIT 1",
             (t["id"],))
-        num_collecte = admin["numero_collecte"] if admin else "— demandez à votre admin"
+        num_collecte = admin["numero_collecte"] if admin else "à demander à votre admin"
         wa_groupe(t["whatsapp_groupe"] or t["nom"], carte_groupe(
             "☀️", "Rappel cotisation", t["nom"],
             f"💵 Mise : *{t['montant_place']:,} FCFA*\n"
@@ -989,18 +999,20 @@ def rappel_non_cotisants():
             continue
         if not _est_jour_cotisation(t):
             continue
+        if groupe_a_l_arret(conn, t["id"]):
+            continue
+        nb_actifs = nb_membres_cotisants(conn, t["id"])   # suspendus et bannis ne sont plus comptés
+        if not nb_actifs:
+            continue   # aucun cotisant (places encore à inscrire) : pas de « 0/0, félicitations »
         if not _reserver_du_jour(conn, _RESERVER_RAPPEL, t["id"]):
             continue
         retards   = _get_retardataires(conn, t["id"])
-        nb_actifs = fetchone(conn,
-            "SELECT COUNT(*) n FROM adhesions WHERE tontine_id=%s AND statut='Actif'",
-            (t["id"],))["n"]
         nb_ok     = nb_actifs - len(retards)
 
         admin = fetchone(conn,
             "SELECT numero_collecte FROM admins_groupe WHERE tontine_id=%s AND numero_collecte IS NOT NULL LIMIT 1",
             (t["id"],))
-        num_collecte = admin["numero_collecte"] if admin else "— demandez à votre admin"
+        num_collecte = admin["numero_collecte"] if admin else "à demander à votre admin"
 
         if not retards:
             wa_groupe(t["whatsapp_groupe"] or t["nom"], carte_groupe(
@@ -1014,7 +1026,7 @@ def rappel_non_cotisants():
             if heure_actuelle < 12:
                 ton = "Rappel du matin"
                 emoji_pression = "☀️"
-                phrase = "La journée commence — régularisez avant midi."
+                phrase = "La journée commence, régularisez avant midi."
             elif heure_actuelle < 17:
                 ton = "Rappel urgent"
                 emoji_pression = "⚠️"
@@ -1094,7 +1106,7 @@ def verifier_suspensions_retard():
                         q(conn, "UPDATE adhesions SET nb_avertissements_retard=1 WHERE membre_id=%s AND tontine_id=%s",
                           (m["id"], t["id"]))
                         q(conn, """INSERT INTO sanctions (membre_id, tontine_id, type_sanction, notes)
-                                   VALUES (%s,%s,'Retard_paiement','Premier retard — sursis silencieux')""",
+                                   VALUES (%s,%s,'Retard_paiement','Premier retard, sursis silencieux')""",
                           (m["id"], t["id"]))
                         conn.commit()
                         log_audit("AVERTISSEMENT_RETARD_SURSIS",
@@ -1108,11 +1120,11 @@ def verifier_suspensions_retard():
                                    (m["id"],)).rowcount:
                             conn.rollback()      # banni ou suspendu entre-temps : rien à faire
                             continue
-                        _update_score_confiance(conn, m["id"], delta=-25, raison="Suspension retard — récidive")
+                        _update_score_confiance(conn, m["id"], delta=-25, raison="Suspension retard, récidive")
                         q(conn, "UPDATE adhesions SET statut='Suspendu' WHERE membre_id=%s AND tontine_id=%s",
                           (m["id"], t["id"]))
                         q(conn, """INSERT INTO sanctions (membre_id, tontine_id, type_sanction, notes)
-                                   VALUES (%s,%s,'Suspension_72h','Suspension auto — récidive retard')""",
+                                   VALUES (%s,%s,'Suspension_72h','Suspension auto, récidive retard')""",
                           (m["id"], t["id"]))
                         conn.commit()
                         wa_prive(m["whatsapp"], _t("compte.suspendu_retard", langue_ou_fr(m["whatsapp"], conn),
@@ -1157,11 +1169,11 @@ def relancer_listes_de_bouffage():
                 conn.rollback()
                 continue
             conn.commit()
-            texte = ("⏰ *RAPPEL* — je n'ai pas encore reçu l'ordre de bouffage.\n\n"
+            texte = ("⏰ *RAPPEL* : je n'ai pas encore reçu l'ordre de bouffage.\n\n"
                      + demande_liste_passage(t["nom"], str(t["whatsapp_groupe"] or "").startswith("tg:")))
             for a in fetchall(conn, "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s", (t["id"],)):
                 wa_prive(a["whatsapp"], texte)
-            wa_owner(f"ℹ️ Liste de bouffage toujours absente — *{t['nom']}* : relance envoyée à l'admin.")
+            wa_owner(f"ℹ️ Liste de bouffage toujours absente, *{t['nom']}* : relance envoyée à l'admin.")
             log_audit("LISTE_BOUFFAGE_RELANCE", f"Tontine {t['id']} {t['nom']}")
     except Exception as e:
         log.error(f"❌ relancer_listes_de_bouffage : {e}")
@@ -1300,7 +1312,7 @@ def detecter_fugitifs():
                         _t("compte.bloque", langue_ou_fr(m["whatsapp"], conn), nom=t["nom"], jours=jours, du=montant_du)
                         + MSG_DISSUASION)
                     wa_admins_tontine(t["id"],
-                        f"🚨 *FUGITIF BLOQUÉ — {t['nom']}*\n"
+                        f"🚨 *FUGITIF BLOQUÉ, {t['nom']}*\n"
                         f"{m['nom_complet']} | {m['whatsapp']}\n"
                         f"Retard: {jours}j | Doit: {montant_du:,} FCFA\n"
                         f"→ Tapez *admin {t['nom']}* puis *10* pour saisir la caution.")
@@ -1308,10 +1320,10 @@ def detecter_fugitifs():
                 elif jours >= delai_alerte + periode and (not alerte or alerte["type_alerte"] == "Avertissement_1"):
                     q(conn, "INSERT INTO alertes_fugue (membre_id, tontine_id, type_alerte, jours_retard, montant_du) VALUES (%s,%s,'Avertissement_2',%s,%s) ON CONFLICT DO NOTHING",
                       (m["id"], t["id"], jours, montant_du))
-                    _update_score_confiance(conn, m["id"], delta=-15, raison="Avertissement 2 — retard cotisation post-bouffage")
+                    _update_score_confiance(conn, m["id"], delta=-15, raison="Avertissement 2, retard cotisation post-bouffage")
                     conn.commit()
                     wa_prive(m["whatsapp"],
-                        f"⚠️ *DERNIER AVERTISSEMENT — KATECHON OS*\n"
+                        f"⚠️ *DERNIER AVERTISSEMENT, KATECHON OS*\n"
                         f"Tontine : {t['nom']}\n"
                         f"Retard : {jours}j | Dû : *{montant_du:,} FCFA*\n\n"
                         f"24h pour régulariser, sinon :\n"
@@ -1321,7 +1333,7 @@ def detecter_fugitifs():
                 elif not alerte:
                     q(conn, "INSERT INTO alertes_fugue (membre_id, tontine_id, type_alerte, jours_retard, montant_du) VALUES (%s,%s,'Avertissement_1',%s,%s)",
                       (m["id"], t["id"], jours, montant_du))
-                    _update_score_confiance(conn, m["id"], delta=-10, raison="Avertissement 1 — retard cotisation post-bouffage")
+                    _update_score_confiance(conn, m["id"], delta=-10, raison="Avertissement 1, retard cotisation post-bouffage")
                     conn.commit()
                     wa_prive(m["whatsapp"], _t("compte.avertissement", langue_ou_fr(m["whatsapp"], conn),
                                                nom=t["nom"], jours=jours, du=montant_du))
@@ -1367,7 +1379,7 @@ def backup_postgresql():
                     log_audit("BACKUP_VERIFIE", f"Backup validé : {os.path.basename(fichier)}")
                 else:
                     log_audit("BACKUP_CORROMPU", f"Marqueur fin absent : {os.path.basename(fichier)}")
-                    wa_owner(f"🔴 *BACKUP POTENTIELLEMENT CORROMPU*\n{os.path.basename(fichier)}\nManque le marqueur de fin — vérifier manuellement.")
+                    wa_owner(f"🔴 *BACKUP POTENTIELLEMENT CORROMPU*\n{os.path.basename(fichier)}\nManque le marqueur de fin, vérifier manuellement.")
             except Exception as _ve:
                 log.warning(f"⚠️ Vérification backup échouée : {_ve}")
 
@@ -1428,7 +1440,7 @@ def texte_codes_ussd_pour_admin(montant: int) -> str:
     codes_mtn    = generer_codes_ussd(montant, NUMERO_BADF_MTN)
     codes_orange = generer_codes_ussd(montant, NUMERO_BADF_ORANGE)
     return (
-        f"💳 *Payez en 1 clic — codes pré-remplis :*\n"
+        f"💳 *Payez en 1 clic avec les codes pré-remplis :*\n"
         f"   MTN MoMo : `{codes_mtn['mtn']}`\n"
         f"   Orange   : `{codes_orange['orange']}`\n"
         f"   _Tapez le code → confirmez avec votre PIN → fini._"
@@ -1521,7 +1533,7 @@ def verifier_dettes_badf_impayees():
                 release_conn(conn2)
 
                 wa_prive(admin_wa,
-                    f"🔴 *ALERTE CRITIQUE — BADF Ltd*\n"
+                    f"🔴 *ALERTE CRITIQUE, BADF Ltd*\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                     f"*{jours} jours* de retard sur votre reversement BADF.\n\n"
                     f"Montant dû : *{total_du:,} FCFA*\n"
@@ -1534,7 +1546,7 @@ def verifier_dettes_badf_impayees():
                     f"  MTN    : *{NUMERO_BADF_MTN}*\n"
                     f"  Orange : *{NUMERO_BADF_ORANGE}*\n\n"
                     f"Envoyez *PAIEMENT_BADF <code>* au bot pour rétablir le service.\n\n"
-                    f"_KATECHON OS — BADF Ltd_"
+                    f"_KATECHON OS, BADF Ltd_"
                 )
 
                 # Suspendre l'accès admin en base
@@ -1544,7 +1556,7 @@ def verifier_dettes_badf_impayees():
                         INSERT INTO sanctions
                             (membre_id, tontine_id, type_sanction, notes)
                         SELECT m.id, %s, 'Blocage_permanent',
-                               'Dette BADF impayée >72h — accès admin suspendu'
+                               'Dette BADF impayée >72h, accès admin suspendu'
                         FROM membres m WHERE m.whatsapp=%s
                         ON CONFLICT DO NOTHING
                     """, (tid, admin_wa))
@@ -1557,14 +1569,14 @@ def verifier_dettes_badf_impayees():
                           f"Admin:{admin_wa} | {total_du:,} FCFA | {jours}j{heures_reste}h")
 
                 wa_prive(admin_wa,
-                    f"🟠 *DEUXIÈME RAPPEL — REVERSEMENT BADF*\n"
+                    f"🟠 *DEUXIÈME RAPPEL : REVERSEMENT BADF*\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                     f"Votre dette BADF est impayée depuis *{jours}j {heures_reste}h*.\n\n"
                     f"Montant dû : *{total_du:,} FCFA*\n\n"
                     f"Sans règlement dans les *24 heures*, votre accès au menu admin "
                     f"sera *automatiquement suspendu*.\n\n"
                     + texte_codes_ussd_pour_admin(total_du) + "\n\n"
-                    f"_KATECHON OS — BADF Ltd_"
+                    f"_KATECHON OS, BADF Ltd_"
                 )
 
             # ── Niveau 1 — 24h à 48h ─────────────────────────────────────
@@ -1573,19 +1585,19 @@ def verifier_dettes_badf_impayees():
                           f"Admin:{admin_wa} | {total_du:,} FCFA | {int(heures)}h")
 
                 wa_prive(admin_wa,
-                    f"🟡 *RAPPEL — REVERSEMENT BADF DÛ*\n"
+                    f"🟡 *RAPPEL : REVERSEMENT BADF DÛ*\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                     f"Votre reversement BADF d'hier n'a pas été reçu.\n\n"
                     f"Montant dû : *{total_du:,} FCFA*\n"
                     f"Dossiers   : *{nb_dettes}*\n\n"
                     + texte_codes_ussd_pour_admin(total_du) + "\n\n"
-                    f"_KATECHON OS — BADF Ltd_"
+                    f"_KATECHON OS, BADF Ltd_"
                 )
 
         # ── Rapport owner ─────────────────────────────────────────────────
         if dettes:
             lignes = [
-                f"⚠️ *DETTES BADF IMPAYÉES — {maintenant.strftime('%d/%m/%Y %H:%M')}*\n"
+                f"⚠️ *DETTES BADF IMPAYÉES, {maintenant.strftime('%d/%m/%Y %H:%M')}*\n"
                 f"{'━'*35}"
             ]
             for d in dettes:
@@ -1601,14 +1613,14 @@ def verifier_dettes_badf_impayees():
 
             if admins_niveau3:
                 lignes.append(
-                    f"\n🔴 *{len(admins_niveau3)} admin(s) suspendus* — retard >72h"
+                    f"\n🔴 *{len(admins_niveau3)} admin(s) suspendus* pour retard de plus de 72h"
                 )
             if admins_niveau2:
                 lignes.append(
-                    f"🟠 *{len(admins_niveau2)} admin(s) avertis* — retard 48-72h"
+                    f"🟠 *{len(admins_niveau2)} admin(s) avertis* pour retard de 48 à 72h"
                 )
 
-            lignes.append(f"\n_Katechon OS — BADF Ltd_")
+            lignes.append(f"\n_Katechon OS, BADF Ltd_")
             wa_owner("\n".join(lignes))
 
     except Exception as e:
