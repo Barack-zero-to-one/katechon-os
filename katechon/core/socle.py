@@ -27,7 +27,7 @@ __all__ = ["BouffageARegler", "bouffage_a_regler", "msg_bouffage_a_regler", "FRA
     "IRA_CAP_PCT", "IRA_FLOOR", "IRA_GRACE_MIN", "FRAIS_REACTIV", "FRAIS_CHGNUM",
     "NUMERO_BADF_MTN", "NUMERO_BADF_ORANGE", "MAX_TENTATIVES_FRAUDE", "GREENAPI_WEBHOOK_SECRET",
     "WEBHOOK_REPLAY_TTL", "_replay_guard", "MEDIA_MAX_BYTES", "SESSION_TIMEOUT",
-    "enregistrer_liste_passage", "resoudre_noms_liste", "cle_nom_liste", "inscrire_dans_tontine", "normaliser_numero",
+    "enregistrer_liste_passage", "resoudre_noms_liste", "cle_nom_liste", "places_par_suite", "inscrire_dans_tontine", "normaliser_numero",
     "valider_numero_cameroun", "calculer_ira_mise", "get_membre_by_wa", "get_tontines_admin",
     "est_owner", "est_telegram", "lire_numero_momo", "OWNER_IDS", "_lire_owner_ids", "est_admin", "incrementer_tentatives_fraude", "_alerter_burst_fraude",
     "_JOURS_SEMAINE", "_est_jour_collecte", "_est_jour_cotisation", "_verifier_credit_comm",
@@ -146,6 +146,21 @@ def cle_nom_liste(nom: str) -> str:
     return " ".join((nom or "").upper().split())
 
 
+def places_par_suite(cles_dans_l_ordre) -> dict:
+    """Places de chaque nom = sa plus longue suite de jours consécutifs dans la liste
+    (règle du fondateur, 06/12/2026) : 4 places, c'est passer aujourd'hui, demain et
+    les deux jours suivants. Un nom qui revient plus loin, après les autres, est un
+    nouveau tour, pas une place de plus. La liste est donnée dans l'ordre de passage ;
+    un nom vide n'est jamais un membre."""
+    places, precedent, suite = {}, None, 0
+    for cle in cles_dans_l_ordre:
+        suite = suite + 1 if cle and cle == precedent else 1
+        precedent = cle
+        if cle:
+            places[cle] = max(places.get(cle, 0), suite)
+    return places
+
+
 def resoudre_noms_liste(conn, tontine_id: int, noms) -> dict:
     """Seule règle de liaison nom de liste → compte, partagée par la relecture et
     l'enregistrement : ce que l'admin voit avant OUI est ce qui est enregistré.
@@ -186,8 +201,8 @@ def resoudre_noms_liste(conn, tontine_id: int, noms) -> dict:
 def enregistrer_liste_passage(tontine_id: int, liste: list, wa_admin: str) -> tuple:
     """
     Enregistre la liste parsée dans liste_passage.
-    Gère les places multiples : si un nickname apparaît N fois dans la liste,
-    le membre a N places → il cotise N × montant_base par période.
+    Places multiples : un membre aligné sur N jours consécutifs a N places → il cotise
+    N × montant_base par période. Revenir plus loin dans la liste est un nouveau tour.
     Retourne (nb_ok, nb_non_lies).
     """
     conn  = get_conn()
@@ -208,9 +223,10 @@ def enregistrer_liste_passage(tontine_id: int, liste: list, wa_admin: str) -> tu
     nb_ok       = 0
     nb_non_lies = 0
 
-    # Compter les occurrences de chaque nickname → nombre de places
-    from collections import Counter
-    occurrences = Counter(cle_nom_liste(item["nickname"]) for item in liste)
+    # Places de chaque nickname = sa plus longue suite de jours consécutifs (places_par_suite),
+    # pas son nombre d'apparitions : revenir plus loin dans la liste est un nouveau tour.
+    suites_noms = places_par_suite(cle_nom_liste(item["nickname"])
+                                   for item in sorted(liste, key=lambda i: i["ordre"]))
 
     # Nom → compte, par la même règle que la relecture montrée à l'admin
     resolution = resoudre_noms_liste(conn, tontine_id, [item["nickname"] for item in liste])
@@ -244,14 +260,10 @@ def enregistrer_liste_passage(tontine_id: int, liste: list, wa_admin: str) -> tu
                   cycle, item["ordre"], wa_admin))
         nb_ok += 1
 
-    # Mettre à jour nombre_places dans adhesions selon les occurrences réelles
-    places_par_membre = {}
-    for nick_key, nb in occurrences.items():
-        mid = nickname_cache.get(nick_key)
-        if mid:
-            if mid not in places_par_membre:
-                places_par_membre[mid] = 0
-            places_par_membre[mid] += nb
+    # nombre_places = plus longue suite de jours consécutifs du MEMBRE (deux écritures
+    # reliées au même compte, « Awa » puis « Awa Diop », comptent comme le même membre).
+    places_par_membre = places_par_suite(nickname_cache.get(cle_nom_liste(item["nickname"]))
+                                         for item in sorted(liste, key=lambda i: i["ordre"]))
 
     for membre_id, nb_places in places_par_membre.items():
         q(conn, """UPDATE adhesions SET nombre_places=%s
@@ -262,7 +274,7 @@ def enregistrer_liste_passage(tontine_id: int, liste: list, wa_admin: str) -> tu
     release_conn(conn)
 
     # Construire résumé des places multiples pour log
-    multi = {k: v for k, v in occurrences.items() if v > 1}
+    multi = {k: v for k, v in suites_noms.items() if v > 1}
     if multi:
         log.info(f"Places multiples détectées : {multi}")
         log_audit("PLACES_MULTIPLES",
@@ -332,18 +344,25 @@ def inscrire_dans_tontine(membre_id: int, tontine_id: int,
         # membre) : le membre qui s'inscrit sous ce prénom prend ces places, au lieu
         # d'une nouvelle place en fin de liste.
         prenom = ((membre["nom_complet"] or "").split() or [""])[0].upper()
-        nommees = fetchall(conn, """SELECT id FROM liste_passage
+        nommees = fetchall(conn, """SELECT id, ordre FROM liste_passage
                                     WHERE tontine_id=%s AND cycle=%s AND membre_id IS NULL
                                       AND statut='En_attente' AND UPPER(TRIM(nickname))=%s
                                     ORDER BY ordre""", (tontine_id, cycle, prenom)) if prenom else []
         if nommees:
             q(conn, "UPDATE liste_passage SET membre_id=%s WHERE id = ANY(%s)",
               (membre_id, [p["id"] for p in nommees]))
+            # Places = sa plus longue suite de jours consécutifs (places_par_suite) :
+            # un rang qui manque entre deux lignes, c'est un autre membre ce jour-là.
+            nb_places, suite = 1, 1
+            for avant, apres in zip(nommees, nommees[1:]):
+                suite = suite + 1 if apres["ordre"] == avant["ordre"] + 1 else 1
+                nb_places = max(nb_places, suite)
             q(conn, "UPDATE adhesions SET nombre_places=%s WHERE membre_id=%s AND tontine_id=%s",
-              (len(nommees), membre_id, tontine_id))
+              (nb_places, membre_id, tontine_id))
             conn.commit()
             log_audit("INSCRIPTION_TONTINE",
-                      f"Membre {membre_id} → {tontine['nom']} : relié à « {prenom} » ({len(nommees)}p)")
+                      f"Membre {membre_id} → {tontine['nom']} : relié à « {prenom} » "
+                      f"({len(nommees)} tour(s), {nb_places}p)")
             return
         liste_nommee = fetchone(conn, """SELECT 1 AS x FROM liste_passage WHERE tontine_id=%s AND cycle=%s
                                          AND membre_id IS NULL AND nickname IS NOT NULL LIMIT 1""",
@@ -529,7 +548,7 @@ def incrementer_tentatives_fraude(membre_id: int, raison: str):
             q(conn,
               "UPDATE membres SET statut_global='Banni', blackliste=1 WHERE id=%s",
               (membre_id,))
-            _update_score_confiance(conn, membre_id, set_val=0, raison="Bannissement automatique — fraude")
+            _update_score_confiance(conn, membre_id, set_val=0, raison="Bannissement automatique, fraude")
             q(conn, """INSERT INTO sanctions (membre_id, type_sanction, notes)
                        VALUES (%s,'Blocage_permanent',%s)""",
               (membre_id, f"Auto-bannissement après {row['tentatives_fraude']} tentatives"))
@@ -543,7 +562,7 @@ def incrementer_tentatives_fraude(membre_id: int, raison: str):
             conn.commit()
             log_audit("BANNISSEMENT_AUTO", f"{row['nom_complet']} banni", row["whatsapp"])
             wa_admin(
-                f"🚨 *MEMBRE BANNI — BADF Ltd*\n"
+                f"🚨 *MEMBRE BANNI, BADF Ltd*\n"
                 f"👤 {row['nom_complet']} | {row['whatsapp']}\n"
                 f"Raison : {row['tentatives_fraude']} tentatives de fraude\n"
                 f"Dernière : {raison}"
@@ -566,7 +585,7 @@ def _alerter_burst_fraude():
         release_conn(conn)
         if row and row["nb"] >= 5:
             wa_owner(
-                f"🚨 *ALERTE COORDONNÉE — BADF Ltd*\n"
+                f"🚨 *ALERTE COORDONNÉE, BADF Ltd*\n"
                 f"{row['nb']} tentatives de fraude détectées en 1h.\n"
                 f"Vérifier audit_log immédiatement."
             )
