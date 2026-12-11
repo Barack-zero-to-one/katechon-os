@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from katechon.core.audit import log_audit
 from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn
 from katechon.core.etat import _sessions_owner
-from katechon.finance.paiement import rapport_dettes_badf_admin
+from katechon.finance.paiement import groupe_a_l_arret, nb_membres_cotisants, rapport_dettes_badf_admin
 from katechon.core.socle import _est_jour_cotisation, est_owner
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_owner, wa_prive
 from katechon.messaging.style import SEP
@@ -560,13 +560,20 @@ def rapport_groupes_fin_journee():
         h_limite = int((t["heure_limite"] or "18:00").split(":")[0])
         if (h_limite + 1) % 24 != heure_now:
             continue
-        nb_a    = fetchone(conn,
-            "SELECT COUNT(*) n FROM adhesions WHERE tontine_id=%s AND statut='Actif'",
-            (t["id"],))["n"]
+        if groupe_a_l_arret(conn, t["id"]):
+            continue   # personne ne doit cotiser : pas de bilan « 100 % » sur un groupe à l'arrêt
+        nb_a    = nb_membres_cotisants(conn, t["id"])   # suspendus et bannis ne sont plus comptés
+        if not nb_a:
+            continue   # aucun cotisant (places encore à inscrire) : pas de « PARFAIT » sur 0 membre
+        # Les payeurs sont comptés avec la même règle que les membres : jamais plus de 100 %.
         nb_p    = fetchone(conn, """
-            SELECT COUNT(DISTINCT membre_id) n FROM transactions
-            WHERE tontine_id=%s AND type_transaction='Cotisation'
-              AND statut='Confirmee' AND date_heure::date=CURRENT_DATE
+            SELECT COUNT(DISTINCT tr.membre_id) n
+            FROM transactions tr
+            JOIN adhesions a ON a.membre_id = tr.membre_id AND a.tontine_id = tr.tontine_id
+            JOIN membres m   ON m.id = tr.membre_id
+            WHERE tr.tontine_id=%s AND tr.type_transaction='Cotisation'
+              AND tr.statut='Confirmee' AND tr.date_heure::date=CURRENT_DATE
+              AND a.statut='Actif' AND m.statut_global NOT IN ('Suspendu_global','Banni')
         """, (t["id"],))["n"]
         nb_att  = fetchone(conn, """
             SELECT COUNT(*) n FROM cotisations_manuelles

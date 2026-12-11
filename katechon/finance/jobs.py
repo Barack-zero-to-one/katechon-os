@@ -46,7 +46,7 @@ from katechon.core.socle import (
     est_owner,
     get_tontines_admin,
 )
-from katechon.finance.paiement import (_get_retardataires, cotisations_manquantes_du_cycle,
+from katechon.finance.paiement import (_get_retardataires, nb_membres_cotisants, groupe_a_l_arret, cotisations_manquantes_du_cycle,
                                       declencher_bouffage_manuel)
 from katechon.finance.trust_graph import (_update_score_confiance, calculer_score_risque_fugue,
                                           enregistrer_issue, journaliser_score, probabilite_mesuree, texte_faits,
@@ -837,10 +837,16 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
     if t.get("whatsapp_groupe") and not rattrapage:   # un rattrapage n'est pas le bouffage du jour
         # Qui bouffe aujourd'hui et demain : des noms, jamais un montant.
         # Un tour retenu ou bloqué n'est jamais annoncé : ce serait révéler la décision.
+        # Le tour d'un membre suspendu, banni ou sorti est gelé : il n'est pas annoncé non plus.
         try:
             demain = fetchall(conn, """SELECT COALESCE(m.nom_complet, lp.nickname) AS nom
                                        FROM liste_passage lp LEFT JOIN membres m ON m.id = lp.membre_id
+                                       LEFT JOIN adhesions a ON a.membre_id = lp.membre_id
+                                                            AND a.tontine_id = lp.tontine_id
                                        WHERE lp.tontine_id=%s AND lp.statut='En_attente'
+                                         AND (lp.membre_id IS NULL
+                                              OR (m.statut_global NOT IN ('Suspendu_global','Banni')
+                                                  AND a.statut IN ('Actif','Pause')))
                                          AND lp.cycle = (SELECT cycle_actuel FROM tontines WHERE id=%s)
                                          AND lp.date_bouffage = %s
                                          AND COALESCE(lp.bloque_suspect, 0) = 0
@@ -920,6 +926,8 @@ def rappel_ouverture():
             continue
         if not _est_jour_cotisation(t):
             continue
+        if groupe_a_l_arret(conn, t["id"]):   # tous suspendus ou bannis : rien à ouvrir
+            continue
         if not _reserver_du_jour(conn, _RESERVER_OUVERTURE, t["id"]):
             continue
         # Récupérer le numéro de collecte de l'admin
@@ -953,6 +961,8 @@ def rappel_matin():
         if not _dans_la_fenetre(h_matin, FENETRE_RAPPEL_MIN):
             continue
         if not _est_jour_cotisation(t):
+            continue
+        if groupe_a_l_arret(conn, t["id"]):
             continue
         if not _reserver_du_jour(conn, _RESERVER_MATIN, t["id"]):
             continue
@@ -989,12 +999,14 @@ def rappel_non_cotisants():
             continue
         if not _est_jour_cotisation(t):
             continue
+        if groupe_a_l_arret(conn, t["id"]):
+            continue
+        nb_actifs = nb_membres_cotisants(conn, t["id"])   # suspendus et bannis ne sont plus comptés
+        if not nb_actifs:
+            continue   # aucun cotisant (places encore à inscrire) : pas de « 0/0, félicitations »
         if not _reserver_du_jour(conn, _RESERVER_RAPPEL, t["id"]):
             continue
         retards   = _get_retardataires(conn, t["id"])
-        nb_actifs = fetchone(conn,
-            "SELECT COUNT(*) n FROM adhesions WHERE tontine_id=%s AND statut='Actif'",
-            (t["id"],))["n"]
         nb_ok     = nb_actifs - len(retards)
 
         admin = fetchone(conn,

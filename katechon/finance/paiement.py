@@ -47,7 +47,7 @@ __all__ = ["cotisations_manquantes_du_cycle", "hash_screenshot", "screenshot_dej
     "declencher_bouffage_manuel", "traiter_reponse_numero_bouffage", "_solder_versement",
     "confirmer_bouffage_vire", "_rapport_ponctualite_cycle", "_verifier_fin_cycle",
     "demarrer_nouveau_cycle", "cloturer_tontine", "rapport_dettes_badf_admin",
-    "enregistrer_paiement_badf", "_get_retardataires", "saisir_caution_et_compenser_groupe",
+    "enregistrer_paiement_badf", "_get_retardataires", "nb_membres_cotisants", "groupe_a_l_arret", "saisir_caution_et_compenser_groupe",
     "verifier_et_liberer_cautions", "_verifier_liberation_caution"]
 
 log = logging.getLogger("BarackCorp")   # même logger que le bot : sortie inchangée
@@ -1474,12 +1474,40 @@ def enregistrer_paiement_badf(admin_wa: str, code_transaction: str) -> str:
         release_conn(conn)
 
 
+# Qui doit cotiser : adhésion active ET compte ni suspendu ni banni. Un suspendu reste dans
+# le groupe (pour payer sa réactivation) mais n'est plus relancé, nommé ni compté ; ses
+# tours sont gelés (_motif_inactif). Même règle que le job de suspension à 72 h.
+def nb_membres_cotisants(conn, tontine_id: int) -> int:
+    """Nombre de membres qui doivent cotiser dans cette tontine."""
+    return fetchone(conn, """SELECT COUNT(*) n FROM adhesions a JOIN membres m ON m.id=a.membre_id
+                             WHERE a.tontine_id=%s AND a.statut='Actif'
+                               AND m.statut_global NOT IN ('Suspendu_global','Banni')""", (tontine_id,))["n"]
+
+
+def groupe_a_l_arret(conn, tontine_id: int) -> bool:
+    """Vrai quand personne ne doit plus cotiser : des membres sont inscrits mais tous suspendus,
+    bannis, en pause ou sortis, et aucune place de la liste n'attend une inscription. Les
+    messages de collecte (ouverture, rappels, bilan) se taisent alors. Un groupe tout neuf,
+    sans inscrit, n'est pas à l'arrêt : c'est l'annonce d'ouverture qui fait venir les membres."""
+    r = fetchone(conn, """
+        SELECT EXISTS (SELECT 1 FROM adhesions WHERE tontine_id=%s) AS inscrits,
+               EXISTS (SELECT 1 FROM adhesions a JOIN membres m ON m.id=a.membre_id
+                       WHERE a.tontine_id=%s AND a.statut='Actif'
+                         AND m.statut_global NOT IN ('Suspendu_global','Banni')) AS cotisants,
+               EXISTS (SELECT 1 FROM liste_passage lp JOIN tontines t ON t.id=lp.tontine_id
+                       WHERE lp.tontine_id=%s AND lp.cycle=t.cycle_actuel AND lp.membre_id IS NULL
+                         AND lp.statut IN ('En_attente','Notifie')) AS a_inscrire""",
+        (tontine_id, tontine_id, tontine_id))
+    return bool(r["inscrits"] and not r["cotisants"] and not r["a_inscrire"])
+
+
 def _get_retardataires(conn, tontine_id: int) -> list:
-    """Membres actifs n'ayant pas cotisé aujourd'hui et dont aucune avance ne couvre ce jour."""
+    """Membres qui doivent cotiser, n'ont pas cotisé aujourd'hui et dont aucune avance ne couvre ce jour."""
     sans_paiement_du_jour = fetchall(conn, """
         SELECT m.id, m.nom_complet, m.whatsapp, m.score_confiance, a.nombre_places
         FROM adhesions a JOIN membres m ON m.id=a.membre_id
         WHERE a.tontine_id=%s AND a.statut='Actif'
+          AND m.statut_global NOT IN ('Suspendu_global','Banni')
           AND m.id NOT IN (
               SELECT DISTINCT membre_id FROM transactions
               WHERE tontine_id=%s AND type_transaction='Cotisation'

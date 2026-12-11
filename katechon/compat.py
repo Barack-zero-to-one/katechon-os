@@ -156,7 +156,7 @@ from katechon.finance.paiement import (   # katechon/finance/paiement.py
     confirmer_cotisation, rejeter_cotisation, declencher_bouffage_manuel,
     traiter_reponse_numero_bouffage, _solder_versement, confirmer_bouffage_vire,
     _rapport_ponctualite_cycle, _verifier_fin_cycle, demarrer_nouveau_cycle, cloturer_tontine,
-    rapport_dettes_badf_admin, enregistrer_paiement_badf, _get_retardataires,
+    rapport_dettes_badf_admin, enregistrer_paiement_badf, _get_retardataires, nb_membres_cotisants, groupe_a_l_arret,
     saisir_caution_et_compenser_groupe, verifier_et_liberer_cautions, _verifier_liberation_caution,
 )
 
