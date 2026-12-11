@@ -25,7 +25,7 @@ __all__ = [
     "commande_admin_cas_resolu", "lever_pauses_echues", "message_pause_refusee",
     "VERSION_MODELE", "journaliser_score", "enregistrer_issue", "bilan_trust_graph", "texte_faits",
     "decision_admin", "texte_reponse_admin", "argent_en_jeu", "texte_argent", "probabilite_mesuree",
-    "calibrage_par_tranche",
+    "calibrage_par_tranche", "ligne_pourcentage",
 ]
 
 log = logging.getLogger("BarackCorp")   # même logger que le bot : sortie inchangée
@@ -51,8 +51,9 @@ log = logging.getLogger("BarackCorp")   # même logger que le bot : sortie incha
 #      rapportées à la cagnotte : maximal en tête de liste, nul en fin)    15
 #
 # Le score est CONFIDENTIEL : il reste interne (journal, owner). L'admin ne voit
-# que la couleur, les faits datés, l'argent en jeu et le pourcentage de fuite
-# constaté chez les membres aux mêmes signaux (probabilite_mesuree).
+# que la couleur, les faits datés, l'argent en jeu et, une fois réellement mesuré,
+# le pourcentage de fuite constaté chez les membres aux mêmes signaux
+# (probabilite_mesuree) ; tant qu'il ne l'est pas, aucune ligne de pourcentage.
 #
 # Les heures de paiement sont celles où le MEMBRE a soumis sa preuve
 # (cotisations_manuelles.date_soumission), jamais celle où l'admin l'a
@@ -103,7 +104,7 @@ VERSION_MODELE = "tg-2026.11-v3"      # à incrémenter à chaque changement de 
 # v3 : chaque critère repose sur un fait mesuré. Gain à fuir au lieu de la position,
 # historique insuffisant = 0, retard mesuré sur l'heure limite, pénalités du Trust Graph
 # exclues de ses propres entrées. Le score reste interne : l'admin ne voit qu'un
-# pourcentage constaté sur de vrais membres (probabilite_mesuree).
+# pourcentage constaté sur de vrais membres, et seulement une fois mesuré (probabilite_mesuree).
 _FENETRE_REGULARITE = {"Journaliere": 60, "Hebdomadaire": 182, "Mensuelle": 365}
 _GRACE_RETARD_MIN = IRA_GRACE_MIN     # un paiement « tardif » est celui qui déclenche l'IRA
 BILAN_SEUIL_RESOLUS = 20              # issues connues avant d'afficher un pourcentage
@@ -177,8 +178,11 @@ def probabilite_mesuree(conn, score) -> str:
     """Le pourcentage de fuite d'une personne, CONSTATÉ chez les membres qui avaient les
     mêmes signaux (même tranche de score, même version du modèle) et dont le tour est
     allé à son terme (voir calibrage_par_tranche). Affiché à partir de
-    BILAN_SEUIL_RESOLUS issues, avec la fourchette de Wilson à 95 %. Sinon « pas encore
-    mesurable » : jamais d'estimation. Le score lui-même n'apparaît jamais.
+    BILAN_SEUIL_RESOLUS issues, avec la fourchette de Wilson à 95 %. En dessous, ou si la
+    mesure échoue, renvoie "" : l'appelant n'affiche alors aucune ligne (décision du
+    fondateur, 09/12/2026 : « pas encore mesurable » n'apprenait rien à l'admin). Jamais
+    d'estimation ; le score lui-même n'apparaît jamais. Les issues, elles, restent
+    enregistrées : ce sont elles qui rendront le pourcentage mesurable.
     SAVEPOINT : un échec n'avorte pas la transaction de l'appelant."""
     try:
         q(conn, "SAVEPOINT tg_proba")
@@ -190,15 +194,19 @@ def probabilite_mesuree(conn, score) -> str:
             q(conn, "ROLLBACK TO SAVEPOINT tg_proba")
         except Exception:
             pass
-        return "Pourcentage de fuite : mesure indisponible."
+        return ""
     r = lignes[0] if lignes else {"connues": 0, "fuites": 0}
     connues, fuites = int(r["connues"] or 0), int(r["fuites"] or 0)
     if connues < BILAN_SEUIL_RESOLUS:
-        return (f"Pourcentage de fuite : pas encore mesurable ({connues} issue(s) connue(s) chez les membres "
-                f"aux mêmes signaux, il en faut {BILAN_SEUIL_RESOLUS}).")
+        return ""
     lo, hi = _wilson(fuites, connues)
     return (f"Fuite constatée chez {fuites} des {connues} membres qui avaient les mêmes signaux : "
             f"{round(100 * fuites / connues)} % (fourchette {_pct_fr(lo)} à {_pct_fr(hi)} %).")
+
+
+def ligne_pourcentage(texte: str, retrait: str = "") -> str:
+    """La ligne « 📊 » d'un message admin, ou rien si le pourcentage n'est pas mesuré."""
+    return f"{retrait}📊 _{texte}_\n" if texte else ""
 
 
 ISSUES_MAUVAISES = ("fugue", "caution_saisie", "interception", "banni_fraude", "exclusion")
@@ -245,12 +253,22 @@ def texte_reponse_admin(ref) -> str:
     """Les trois décisions proposées à l'admin, ou rien sans référence (journal en panne)."""
     if not ref:
         return ""
-    return (f"   Réf. *TG-{ref}* — votre décision :\n"
+    return (f"   Réf. *TG-{ref}*. Votre décision :\n"
             f"      ▪ *DERNIER {ref}* : son tour passe en fin de liste, il ne peut plus partir "
             f"avec l'argent des autres\n"
             f"      ▪ *BLOQUER {ref}* : son bouffage est retenu jusqu'à ce que vous le débloquiez\n"
             f"      ▪ *LAISSER {ref}* : il touche normalement, à vos risques et périls\n"
             f"      _Vous pouvez ajouter la raison après la référence._\n")
+
+
+def _dates_fr(dates: list) -> str:
+    """« le 12/12 », « les 12/12, 13/12 et 14/12 » ou « à sa date »."""
+    ds = [f"{d:%d/%m}" for d in dates if d]
+    if not ds:
+        return "à sa date"
+    if len(ds) == 1:
+        return f"le {ds[0]}"
+    return f"les {', '.join(ds[:-1])} et {ds[-1]}"
 
 
 def decision_admin(wa_admin: str, decision: str, ref: str, raison: str = "") -> str:
@@ -283,32 +301,74 @@ def decision_admin(wa_admin: str, decision: str, ref: str, raison: str = "") -> 
             return "❌ Seules les alertes orange ou rouge attendent votre décision."
         if s["perime"]:
             return f"❌ Cette alerte date de plus de {RETOUR_VALIDITE_JOURS} jours : décision non enregistrée."
-        p = fetchone(conn, "SELECT id, statut, date_bouffage FROM liste_passage WHERE id=%s FOR UPDATE",
-                     (s["passage_id"],)) if s["passage_id"] else None
-        if not p or p["statut"] != "En_attente":
-            return "❌ Ce tour est déjà servi (ou n'existe plus) : aucune décision possible."
-        quand = f"{p['date_bouffage']:%d/%m}" if p["date_bouffage"] else "à sa date"
         if decision == "DERNIER":
-            from katechon.finance.paiement import _reclasser_en_dernier   # import local : paiement importe ce module
-            r = _reclasser_en_dernier(conn, s["membre_id"], s["tontine_id"])
-            if not r.get("ok"):
+            # FORTERESSE : sérialise toute mutation d'ordre de cette tontine (tenu au commit),
+            # posé AVANT de lire ses places pour qu'elles ne bougent plus sous nos pieds.
+            from katechon.core.db import verrou_ordre_tontine
+            verrou_ordre_tontine(conn, s["tontine_id"])
+        # La référence vaut pour la PERSONNE : toutes ses places encore à servir du cycle
+        # de l'alerte (jours consécutifs), sinon une seule place serait protégée.
+        tours = fetchall(conn, """
+            SELECT lp.id, lp.ordre, lp.date_bouffage, lp.bloque_admin_le FROM liste_passage lp
+            JOIN liste_passage ref ON ref.id = %s
+            WHERE lp.tontine_id = ref.tontine_id AND lp.cycle = ref.cycle
+              AND lp.membre_id = %s AND lp.statut = 'En_attente'
+            ORDER BY lp.ordre FOR UPDATE OF lp""", (s["passage_id"], s["membre_id"])) if s["passage_id"] else []
+        if not tours:
+            return "❌ Ce tour est déjà servi (ou n'existe plus) : aucune décision possible."
+        quand = _dates_fr([x["date_bouffage"] for x in tours])
+        plusieurs = len(tours) > 1
+        if decision == "DERNIER":
+            from katechon.finance.paiement import _deplacer_dans_liste   # import local : paiement importe ce module
+            fin = fetchone(conn, """SELECT MAX(lp.ordre) AS o FROM liste_passage lp
+                                    JOIN liste_passage ref ON ref.id = %s
+                                    WHERE lp.tontine_id = ref.tontine_id AND lp.cycle = ref.cycle
+                                      AND lp.statut = 'En_attente'""", (s["passage_id"],))["o"]
+            # Chaque place, de la première à la dernière, part au bout : elles y arrivent
+            # dans le même ordre, toujours consécutives, chacune avec la date de sa place.
+            deja_au_bout = not fetchone(conn, """SELECT 1 AS x FROM liste_passage
+                                                 WHERE tontine_id=%s AND cycle=(SELECT cycle FROM liste_passage WHERE id=%s)
+                                                   AND statut='En_attente' AND ordre > %s
+                                                   AND (membre_id IS DISTINCT FROM %s) LIMIT 1""",
+                                        (s["tontine_id"], s["passage_id"], tours[0]["ordre"], s["membre_id"]))
+            if deja_au_bout:
                 conn.rollback()
                 return f"ℹ️ *{s['nom_complet']}* est déjà à la dernière place encore à servir."
-            nouvelle = f"{r['date_apres']:%d/%m}" if r.get("date_apres") else None
-            reponse = (f"✅ *{s['nom_complet']}* passe en fin de liste : position {r['position_avant']} → "
-                       f"{r['position_apres']}" + (f", bouffage le *{nouvelle}*" if nouvelle else "") + ".\n"
+            # Tout ou rien : une seule place qui ne bouge pas et rien n'est enregistré,
+            # sinon ses places finiraient éparpillées dans la liste.
+            for x in tours:
+                if not _deplacer_dans_liste(conn, x["id"], fin).get("ok"):
+                    conn.rollback()
+                    return (f"❌ Déplacement impossible pour *{s['nom_complet']}* : rien n'a bougé. "
+                            f"Réessayez *DERNIER {s['id']}* dans un instant.")
+            apres = fetchall(conn, "SELECT ordre, date_bouffage FROM liste_passage WHERE id = ANY(%s) ORDER BY ordre",
+                             ([x["id"] for x in tours],))
+            dates_apres = [x["date_bouffage"] for x in apres if x["date_bouffage"]]
+            nouvelle = _dates_fr(dates_apres) if dates_apres else None
+            date_membre = ", ".join(f"{d:%d/%m}" for d in dates_apres) or None
+            pos = lambda xs: ", ".join(str(x["ordre"]) for x in xs)
+            reponse = (f"✅ *{s['nom_complet']}* passe en fin de liste : "
+                       f"{'positions' if plusieurs else 'position'} {pos(tours)} → {pos(apres)}"
+                       + (f", bouffage {nouvelle}" if nouvelle else "") + ".\n"
                        f"En dernière place, il aura tout cotisé avant de toucher.")
         elif decision == "BLOQUER":
-            q(conn, "UPDATE liste_passage SET bloque_admin_le=NOW(), bloque_admin_par=%s WHERE id=%s",
-              (wa, p["id"]))
-            reponse = (f"⛔ Bouffage de *{s['nom_complet']}* (prévu le {quand}) *retenu*.\n"
-                       f"Il ne sera pas versé tant que vous ne tapez pas *DEBLOQUER {p['id']}* dans le menu admin. "
+            # Une place déjà retenue garde son heure et l'admin qui l'a retenue.
+            q(conn, """UPDATE liste_passage SET bloque_admin_le=NOW(), bloque_admin_par=%s
+                       WHERE id = ANY(%s) AND bloque_admin_le IS NULL""", (wa, [x["id"] for x in tours]))
+            deja = sum(1 for x in tours if x["bloque_admin_le"])
+            debloquer = ", ".join(f"*DEBLOQUER {x['id']}*" for x in tours)
+            reponse = (f"⛔ {'Les ' + str(len(tours)) + ' bouffages' if plusieurs else 'Bouffage'} de "
+                       f"*{s['nom_complet']}* (prévu{'s' if plusieurs else ''} {quand}) "
+                       f"*retenu{'s' if plusieurs else ''}*"
+                       + (f", dont {deja} déjà retenu{'s' if deja > 1 else ''}" if deja else "") + ".\n"
+                       f"Rien ne sera versé tant que vous ne tapez pas {debloquer} dans le menu admin. "
                        f"Aucune saisie automatique. Pour le passer en fin de liste : *DERNIER {s['id']}*.")
         else:
-            a = argent_en_jeu(conn, s["tontine_id"], p["id"])
-            reponse = (f"✅ Noté : *{s['nom_complet']}* touche normalement le {quand}.\n"
-                       f"Décision prise à vos risques et périls ; la caution de {a.get('caution', 0):,} FCFA "
-                       f"reste retenue sur son bouffage.")
+            a = argent_en_jeu_places(conn, s["tontine_id"], [x["id"] for x in tours])
+            reponse = (f"✅ Noté : *{s['nom_complet']}* touche normalement {quand}.\n"
+                       f"Décision prise à vos risques et périls ; "
+                       f"{'ses cautions' if plusieurs else 'la caution'} de {a.get('caution', 0):,} FCFA "
+                       f"{'restent retenues sur ses bouffages' if plusieurs else 'reste retenue sur son bouffage'}.")
         q(conn, """INSERT INTO trust_retours (score_id, admin_wa, verdict, commentaire)
                    VALUES (%s, %s, %s, %s)
                    ON CONFLICT (score_id, admin_wa)
@@ -323,7 +383,7 @@ def decision_admin(wa_admin: str, decision: str, ref: str, raison: str = "") -> 
         try:
             lang = langue_ou_fr(s["whatsapp"])
             wa_prive(s["whatsapp"], _t("tour.deplace", lang,
-                                       date=_t("tour.deplace_date", lang, date=nouvelle) if nouvelle else "."))
+                                       date=_t("tour.deplace_date", lang, date=date_membre) if date_membre else "."))
         except Exception as e:
             log.error(f"message tour déplacé TG-{s['id']} : {e}")
     return reponse
@@ -429,10 +489,57 @@ def argent_en_jeu(conn, tontine_id: int, passage_id: int) -> dict:
             "reste_du": reste_du, "caution": caution, "perte_max": max(0, reste_du - caution)}
 
 
+def _places_a_servir(conn, membre_id: int, tontine_id: int, cycle) -> list:
+    """Ses places encore à servir (En_attente) du cycle, dans l'ordre de la liste : les
+    places que montre l'alerte et sur lesquelles porte la décision de l'admin."""
+    return fetchall(conn, """SELECT id, ordre, date_bouffage, bloque_admin_le FROM liste_passage
+                             WHERE membre_id=%s AND tontine_id=%s AND cycle=%s AND statut='En_attente'
+                             ORDER BY ordre""",
+                    (membre_id, tontine_id, cycle))
+
+
+def argent_en_jeu_places(conn, tontine_id: int, passage_ids: list) -> dict:
+    """Argent en jeu d'un membre qui a plusieurs places : il touche chacune de ses
+    cagnottes (et chacune garde sa caution), puis ne doit plus que les cotisations
+    des tours qui suivent sa DERNIÈRE place. Une seule place : argent_en_jeu."""
+    parts = [a for a in (argent_en_jeu(conn, tontine_id, pid) for pid in passage_ids) if a]
+    if len(parts) <= 1:
+        return parts[0] if parts else {}
+    dernier = min(parts, key=lambda a: a["cotisations_restantes"])
+    caution = sum(a["caution"] for a in parts)
+    # Il peut partir après n'importe laquelle de ses places : la perte au pire point de
+    # sortie, ce qu'il doit encore après cette place moins les cautions déjà retenues.
+    retenues, perte_max = 0, 0
+    for a in sorted(parts, key=lambda a: -a["cotisations_restantes"]):
+        retenues += a["caution"]
+        perte_max = max(perte_max, a["reste_du"] - retenues)
+    return {"cagnotte": sum(a["cagnotte"] for a in parts),
+            "date_bouffage": min((a["date_bouffage"] for a in parts if a.get("date_bouffage")), default=None),
+            "cotisations_restantes": dernier["cotisations_restantes"], "reste_du": dernier["reste_du"],
+            "caution": caution, "perte_max": perte_max, "places": len(parts)}
+
+
+def _texte_quand(a: dict) -> str:
+    """Quand il touche : « Bouffage dans : J+x » pour une place, sinon ses N places
+    (jours consécutifs) du premier au dernier jour."""
+    dates = [d for d in a.get("dates") or [] if d]
+    if len(dates) <= 1:
+        return f"   Bouffage dans : J+{a['jours_avant']}\n"
+    return (f"   {len(dates)} places : du {min(dates):%d/%m} au {max(dates):%d/%m} "
+            f"(premier bouffage dans J+{a['jours_avant']})\n")
+
+
 def texte_argent(a: dict) -> str:
     """Bloc « argent en jeu » de l'alerte."""
     if not a:
         return ""
+    if a.get("places", 1) > 1:
+        quand = f"{a['date_bouffage']:%d/%m}" if a.get("date_bouffage") else "à leurs dates"
+        return (f"   💰 *Argent en jeu*\n"
+                f"      ▪ Ses {a['places']} cagnottes, dès le {quand} : *{a['cagnotte']:,} FCFA*\n"
+                f"      ▪ Après sa dernière place, il devra encore {a['cotisations_restantes']} cotisation(s) = "
+                f"{a['reste_du']:,} FCFA ; ses cautions retenues couvrent {a['caution']:,} FCFA\n"
+                f"      ▪ Perte maximale pour le groupe s'il part : *{a['perte_max']:,} FCFA*\n")
     quand = f"{a['date_bouffage']:%d/%m}" if a.get("date_bouffage") else "à sa date"
     return (f"   💰 *Argent en jeu*\n"
             f"      ▪ Cagnotte qu'il doit toucher le {quand} : *{a['cagnotte']:,} FCFA*\n"
@@ -952,8 +1059,15 @@ def alerter_risques_bouffage_imminent():
             FROM liste_passage lp
             JOIN tontines t ON t.id = lp.tontine_id
             JOIN membres m  ON m.id = lp.membre_id
+            JOIN adhesions a ON a.membre_id = lp.membre_id AND a.tontine_id = lp.tontine_id
             WHERE lp.statut IN ('En_attente','Notifie')
               AND lp.cycle = t.cycle_actuel
+              -- tour gelé (suspendu, banni, sorti) : ni noté, ni compté, ni pénalisé, sauf
+              -- le jour même : réactivé ce matin, il serait payé ce soir, et cette alerte
+              -- est le seul moment où DERNIER / BLOQUER peuvent être décidés
+              AND (lp.date_bouffage::date = CURRENT_DATE
+                   OR (m.statut_global NOT IN ('Suspendu_global','Banni')
+                       AND a.statut IN ('Actif','Pause')))
               AND lp.date_bouffage IS NOT NULL
               AND lp.date_bouffage::date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '7 days'
               AND t.statut='Active'
@@ -969,13 +1083,31 @@ def alerter_risques_bouffage_imminent():
             return bilans[_tranche(indice)]
         erreurs_par_admin = {}  # admin_wa → liste de membres en échec de calcul
 
+        # Une personne, pas un tour : un membre à plusieurs places (jours consécutifs)
+        # n'a qu'un score, une référence, une pénalité et une ligne dans l'alerte.
+        personnes = {}
         for p in prochains:
+            personnes.setdefault((p["membre_id"], p["tontine_id"]), []).append(p)
+
+        for tours in personnes.values():
+            p = tours[0]                                   # son prochain tour (tri par date)
+            # Les mêmes places que celles sur lesquelles l'admin décidera : toutes ses places
+            # encore à servir du cycle, même au-delà des 7 jours, jamais une place Notifie
+            # (versement en cours). Sans place à servir, l'alerte porte sur le tour de la fenêtre.
+            places = _places_a_servir(conn, p["membre_id"], p["tontine_id"], p["cycle"])
+            if places:
+                passage_ref = places[0]["id"]
+                date_ref = next((x["date_bouffage"] for x in places if x["date_bouffage"]), p["date_bouffage"])
+                ids_places, dates_places = [x["id"] for x in places], [x["date_bouffage"] for x in places]
+            else:
+                passage_ref, date_ref = p["passage_id"], p["date_bouffage"]
+                ids_places, dates_places = [p["passage_id"]], [p["date_bouffage"]]
             score_dict = calculer_score_risque_fugue(conn, p["membre_id"], p["tontine_id"])
             ref_tg = journaliser_score(score_dict, p["membre_id"], p["tontine_id"], "prediction_0533",
-                                       p["passage_id"], p["cycle"])
+                                       passage_ref, p["cycle"])
 
             if score_dict["niveau"] == "erreur":
-                # Échec du calcul — ne JAMAIS traiter comme "zéro risque" (fail-open).
+                # Échec du calcul : ne JAMAIS traiter comme "zéro risque" (fail-open).
                 # Signale pour revue manuelle, sans pénalité automatique ni score fictif.
                 admin_err = fetchone(conn, """
                     SELECT whatsapp FROM admins_groupe
@@ -989,7 +1121,7 @@ def alerter_risques_bouffage_imminent():
             if score_dict["niveau"] not in ("orange", "rouge"):
                 continue
 
-            jours_avant = (p["date_bouffage"] - datetime.now().date()).days
+            jours_avant = (date_ref - datetime.now().date()).days
 
             # Trouve l'admin de la tontine
             admin = fetchone(conn, """
@@ -1009,18 +1141,19 @@ def alerter_risques_bouffage_imminent():
                 "membre":         p["nom_complet"],
                 "membre_wa":      p["whatsapp"],
                 "jours_avant":    jours_avant,
+                "dates":          dates_places,
                 "score":          score_dict["score"],
                 "niveau":         score_dict["niveau"],
                 "emoji":          emoji,
                 "signaux":        score_dict["signaux"],
                 "faits":          score_dict.get("faits") or [],
                 "bilan":          _bilan(score_dict["niveau"], score_dict["score"]),
-                "argent":         argent_en_jeu(conn, p["tontine_id"], p["passage_id"]),
+                "argent":         argent_en_jeu_places(conn, p["tontine_id"], ids_places),
                 "ref":            ref_tg,
                 "recommandation": score_dict["recommandation"],
             })
 
-            # Propagation cross-tontine — pénalité unique sur score_confiance global
+            # Propagation cross-tontine : pénalité unique sur score_confiance global
             # Permet à Feature 3 de répercuter le risque dans les autres tontines du membre
             type_alerte_tg = f"TrustGraph_{score_dict['niveau']}"
             deja_penalise = fetchone(conn, """
@@ -1031,7 +1164,7 @@ def alerter_risques_bouffage_imminent():
             if not deja_penalise:
                 delta = -15 if score_dict["niveau"] == "rouge" else -7
                 _update_score_confiance(conn, p["membre_id"], delta=delta,
-                    raison=f"Trust Graph {score_dict['niveau']} J-{jours_avant} — {p['nom_tontine']}")
+                    raison=f"Trust Graph {score_dict['niveau']} J-{jours_avant}, {p['nom_tontine']}")
                 q(conn, """INSERT INTO alertes_fugue
                            (membre_id, tontine_id, type_alerte, jours_retard, montant_du)
                            VALUES (%s, %s, %s, %s, 0) ON CONFLICT DO NOTHING""",
@@ -1041,7 +1174,7 @@ def alerter_risques_bouffage_imminent():
         # Envoyer un seul DM groupé par admin
         for admin_wa, alertes in alertes_par_admin.items():
             msg = (
-                f"🛡️ *PRÉDICTION RISQUE — BOUFFAGES À VENIR*\n"
+                f"🛡️ *PRÉDICTION DE RISQUE SUR LES BOUFFAGES À VENIR*\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"Le système prédictif a détecté {len(alertes)} membre(s) "
                 f"à risque dans les 7 prochains jours.\n\n"
@@ -1050,15 +1183,18 @@ def alerter_risques_bouffage_imminent():
                 msg += (
                     f"{a['emoji']} *{a['membre']}*\n"
                     f"   Tontine : {a['tontine']}\n"
-                    f"   Bouffage dans : J+{a['jours_avant']}\n"
+                    f"{_texte_quand(a)}"
                     f"{texte_faits(a['faits'], a['signaux'], '      ')}\n"
-                    f"   📊 _{a['bilan']}_\n"
+                    f"{ligne_pourcentage(a['bilan'], '   ')}"
                     f"{texte_argent(a['argent'])}"
                     f"{texte_reponse_admin(a['ref'])}\n"
                 )
+            # Le pied ne promet un pourcentage que si au moins une alerte en montre un.
+            pied = ("Pourcentages mesurés sur les issues réelles, jamais estimés"
+                    if any(a["bilan"] for a in alertes) else "Faits vérifiés, jamais estimés")
             msg += (
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"_BADF Ltd · Pourcentages mesurés sur les issues réelles, jamais estimés_"
+                f"_BADF Ltd · {pied}_"
             )
             wa_prive(admin_wa, msg)
 
@@ -1143,18 +1279,18 @@ def commande_admin_score_risque(wa_admin: str, nom_membre: str) -> str:
         emoji_map = {"vert": "🟢", "jaune": "🟡", "orange": "🟠", "rouge": "🔴"}
         emoji = emoji_map.get(result["niveau"], "⚪")
 
-        # Ce que voit l'admin : couleur, faits datés, pourcentage constaté, argent en jeu.
-        # Le score reste confidentiel (donnée interne du modèle).
+        # Ce que voit l'admin : couleur, faits datés, pourcentage constaté (s'il est
+        # mesuré), argent en jeu. Le score reste confidentiel (donnée interne du modèle).
         msg = (
-            f"🛡️ *RISQUE DE FUITE — {membre['nom_complet']}* {emoji}\n"
+            f"🛡️ *RISQUE DE FUITE, {membre['nom_complet']}* {emoji}\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"{texte_faits(result.get('faits'), result.get('signaux'), '      ')}\n"
-            f"   📊 _{pourcentage}_\n"
+            f"{ligne_pourcentage(pourcentage, '   ')}"
             f"{texte_argent(argent)}"
         )
         if est_owner(wa_admin):
             # Owner seulement : la donnée interne du modèle.
-            msg += (f"\n🔒 *Détail owner* — Score {result['score']}/100 · {VERSION_MODELE}\n")
+            msg += (f"\n🔒 *Détail owner* : score {result['score']}/100 · {VERSION_MODELE}\n")
             for k, v in result["features"].items():
                 msg += f"   {k.replace('_', ' ').capitalize()} : {v}\n"
         msg += (
@@ -1278,7 +1414,7 @@ def commande_admin_cas_difficile(wa_admin: str, args_texte: str) -> str:
         """, (tontine_id, wa_admin))
 
         msg_aux_autres = (
-            f"🤝 *CAS DIFFICILE — DÉCISION COLLECTIVE REQUISE*\n"
+            f"🤝 *CAS DIFFICILE : DÉCISION COLLECTIVE REQUISE*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"Tontine    : *{nom_tontine}*\n"
             f"Déclaré par : {nom_declarant}\n"
@@ -1288,8 +1424,8 @@ def commande_admin_cas_difficile(wa_admin: str, args_texte: str) -> str:
             f"   Aucune sanction automatique pendant ce délai.\n\n"
             f"💬 Discutez avec les autres admins et décidez collectivement.\n"
             f"   Quand vous avez tranché, l'admin déclarant peut taper :\n"
-            f"   • *cas_resolu {nom_membre.split()[0]} reprend* — pour réactiver\n"
-            f"   • *cas_resolu {nom_membre.split()[0]} retire* — pour retirer définitivement\n\n"
+            f"   • *cas_resolu {nom_membre.split()[0]} reprend* pour réactiver\n"
+            f"   • *cas_resolu {nom_membre.split()[0]} retire* pour retirer définitivement\n\n"
             f"_BADF Ltd · Escalade humaine_"
         )
         release_conn(conn)
@@ -1447,17 +1583,17 @@ def commande_admin_cas_resolu(wa_admin: str, args_texte: str) -> str:
         conn = None
 
         if decision == "retire":
-            titre = f"✅ *Cas résolu — {c['nom_complet']} retiré de {c['nom_tontine']}*"
+            titre = f"✅ *Cas résolu : {c['nom_complet']} retiré de {c['nom_tontine']}*"
             au_membre = _t("cas.fin_participation", langue_ou_fr(c["whatsapp"]), nom=c["nom_tontine"])
         elif reactive:
-            titre = f"✅ *Cas résolu — {c['nom_complet']} réactivé*"
+            titre = f"✅ *Cas résolu : {c['nom_complet']} réactivé*"
             au_membre = _message_reprise(c["nom_tontine"], langue_ou_fr(c["whatsapp"]))
         else:
             statut = actuel["statut"] if actuel else "aucune adhésion"
-            titre = (f"ℹ️ *Cas clos — {c['nom_complet']} n'était plus en pause (statut : {statut})*\n"
+            titre = (f"ℹ️ *Cas clos : {c['nom_complet']} n'était plus en pause (statut : {statut})*\n"
                      f"Adhésion inchangée.")
             au_membre = None
-        aux_admins = (f"🤝 *CAS DIFFICILE CLOS — {c['nom_tontine']}*\n"
+        aux_admins = (f"🤝 *CAS DIFFICILE CLOS, {c['nom_tontine']}*\n"
                       f"Membre : *{c['nom_complet']}*\nDécision : *{decision}*")
         envois = [(a["whatsapp"], aux_admins) for a in autres]
         if au_membre:

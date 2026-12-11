@@ -22,18 +22,18 @@ _PIED_FR = f"{_SEP}\n_Tapez *menu*_"
 _PIED_EN = f"{_SEP}\n_Type *menu*_"
 
 _BIENVENUE_DM_FR = (
-    "🏦 *Bienvenue sur Katechon OS — BADF Ltd*\n"
+    "🏦 *Bienvenue sur Katechon OS, BADF Ltd*\n"
     "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
     "Votre compte est actif.\n\n"
     "Tapez *menu* pour voir vos tontines et options.\n\n"
-    "_BADF Ltd — Technologie au service du prochain_"
+    "_BADF Ltd, Technologie au service du prochain_"
 )
 _BIENVENUE_DM_EN = (
-    "🏦 *Welcome to Katechon OS — BADF Ltd*\n"
+    "🏦 *Welcome to Katechon OS, BADF Ltd*\n"
     "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
     "Your account is active.\n\n"
     "Type *menu* to see your tontines and options.\n\n"
-    "_BADF Ltd — Technology serving others_"
+    "_BADF Ltd, Technology serving others_"
 )
 _NUMERO_FR = (
     "📱 *Dernière étape : votre numéro Mobile Money*\n\n"
@@ -63,7 +63,7 @@ _FR = {
 
     # ── Accueil et collecte du prénom ────────────────────────────────────────
     "kyc.demande_nom": (
-        "👋 Bienvenue sur *Katechon OS* — BADF Ltd\n\n"
+        "👋 Bienvenue sur *Katechon OS*, BADF Ltd\n\n"
         "Une seule question pour personnaliser votre espace :\n\n"
         "Quel est votre *prénom ou surnom* ?"
     ),
@@ -83,7 +83,7 @@ _FR = {
         "👋 Bienvenue *{nom}* !\n\n"
         "Votre compte a été configuré par votre admin.\n"
         "Tapez *menu* pour voir vos options.\n\n"
-        "_Katechon OS — BADF Ltd_"
+        "_Katechon OS, BADF Ltd_"
     ),
     # Le menu membre : la carte (membre.carte_*) puis ces options. Sur Telegram les
     # lignes « N · … » deviennent des boutons, deux par ligne.
@@ -113,8 +113,7 @@ _FR = {
         f"{_SEP}\n"
         "👤 {nom}\n"
         "📱 {wa}\n"
-        "Statut : {icone} {statut}\n"
-        "Score : {etoiles} ({score}/100)\n\n"
+        "Statut : {icone} {statut}\n\n"
         "💰 Dette : *{dette:,} FCFA*\n"
         "🔒 Caution bloquée : *{caution:,} FCFA*\n"
         "📋 Dette IRA : *{ira:,} FCFA*\n"
@@ -136,7 +135,6 @@ _FR = {
         "⏩ *PAIEMENT AVANCÉ*\n"
         "Payez plusieurs périodes à l'avance pour :\n"
         "✅ Éviter les pénalités IRA\n"
-        "✅ Améliorer votre score de confiance\n"
         "✅ Sécuriser votre place\n\n"
         "Combien de périodes voulez-vous payer ?\n"
         "(Tapez un chiffre entre 2 et 10)\n\n"
@@ -148,13 +146,13 @@ _FR = {
     "membre.annule": "❌ Annulé.",
     "membre.annule_pied": "❌ Annulé.\n_Tapez *menu*_",
     "membre.choix_invalide": "❌ Choix invalide.",
-    "membre.collecte_absente": "— demandez à votre admin",
+    "membre.collecte_absente": "à demander à votre admin",
     "membre.cotisation_dm": (
-        "💰 *COTISATION — {nom}*\n\n"
+        "💰 *COTISATION, {nom}*\n\n"
         "Montant : *{total:,} FCFA*\n\n"
         "📱 Virez vers : *{numero}*\n"
         "📸 Puis envoyez le *screenshot* dans le groupe WhatsApp.\n\n"
-        "_Katechon OS — BADF Ltd_"
+        "_Katechon OS, BADF Ltd_"
     ),
     "membre.paiement_periodes": " ({n} périodes)",
     "membre.paiement_cotisation": (
@@ -163,7 +161,7 @@ _FR = {
         "Montant : *{total:,} FCFA*\n\n"
         "📱 Virez *{mise:,} FCFA* vers le numéro de collecte de votre admin.\n"
         "📸 Puis envoyez le screenshot dans le groupe WhatsApp.\n\n"
-        "_Katechon OS — BADF Ltd_"
+        "_Katechon OS, BADF Ltd_"
     ),
     "membre.erreur_paiement": "❌ Erreur paiement. Contactez un admin.",
     "membre.signalement": ("🎧 *SERVICE CLIENT*\n"
@@ -197,7 +195,7 @@ _FR = {
     ),
     "membre.chgnum_invalide": "❌ Numéro camerounais invalide.\nFormat : *+2376XXXXXXXX*",
     "membre.chgnum_meme": "❌ C'est déjà votre numéro actuel.",
-    "membre.chgnum_banni": "❌ Compte banni — changement de numéro impossible.",
+    "membre.chgnum_banni": "❌ Compte banni, changement de numéro impossible.",
     "membre.chgnum_doublon": "❌ Ce numéro est déjà utilisé par un autre membre.",
     "membre.chgnum_confirm": (
         "📱 *CONFIRMATION*\n\n"
@@ -219,10 +217,10 @@ _FR = {
         "📸 Envoyez le screenshot en DM à ce bot.\n"
         "   Réf obligatoire dans le message : `{ref}`\n\n"
         "Dès confirmation, votre compte sera basculé vers *{nouveau}*.\n\n"
-        "_Katechon OS — BADF Ltd_"
+        "_Katechon OS, BADF Ltd_"
     ),
     "membre.aide": (
-        "ℹ️ *AIDE — KATECHON OS*\n"
+        "ℹ️ *AIDE, KATECHON OS*\n"
         f"{_SEP}\n"
         "📱 MTN : *✱126✱MONTANT✱CODE#* (MTN)\n"
         "📱 Orange : *#150✱MONTANT✱CODE#* (Orange)\n\n"
@@ -239,9 +237,9 @@ _FR = {
         "Si vous venez de vous inscrire, contactez un admin.\n"
         "_Tapez *menu*_"
     ),
-    "membre.rang_titre": f"📅 *MON RANG — KATECHON OS*\n{_SEP}",
+    "membre.rang_titre": f"📅 *MON RANG, KATECHON OS*\n{_SEP}",
     "membre.rang_ligne": (
-        "🏦 *{nom}* — Cycle {cycle}\n"
+        "🏦 *{nom}*, Cycle {cycle}\n"
         "   📌 Vous êtes *n°{ordre}* dans la liste\n"
         "   👥 Personnes avant vous : *{avant}*\n"
         "   💰 Bouffage estimé : *{net:,} FCFA* (net)\n"
@@ -255,9 +253,9 @@ _FR = {
         "La caution est prélevée au moment du bouffage.\n"
         "_Tapez *menu*_"
     ),
-    "membre.caution_titre": f"🔒 *MA CAUTION — KATECHON OS*\n{_SEP}\n💰 Total bloqué : *{{total:,}} FCFA*\n",
+    "membre.caution_titre": f"🔒 *MA CAUTION, KATECHON OS*\n{_SEP}\n💰 Total bloqué : *{{total:,}} FCFA*\n",
     "membre.caution_condition": "Libérée quand vous cotisez pour *{n}* membre(s) restants",
-    "membre.caution_ligne": "{icone} *{nom}* — {statut}\n   {montant:,} FCFA ({pct}%) | Bouffage : {date}\n",
+    "membre.caution_ligne": "{icone} *{nom}*, {statut}\n   {montant:,} FCFA ({pct}%) | Bouffage : {date}\n",
     "membre.caution_ligne_condition": "   _{condition}_",
     "membre.caution_pied": (
         f"{_SEP}\n"
@@ -266,7 +264,7 @@ _FR = {
     ),
     "membre.aucune_tontine_active": "❌ Aucune tontine active.\n_Tapez *menu*_",
     "membre.choisir_titre": "💳 *CHOISISSEZ VOTRE TONTINE*\n",
-    "membre.choisir_ligne": "{i}. {nom} — {total:,} FCFA (x{n})",
+    "membre.choisir_ligne": "{i}. {nom} : {total:,} FCFA (x{n})",
     "membre.choisir_pied": "\nTapez le *numéro* ou *0* pour annuler.",
 
     # ── Accueil Telegram ─────────────────────────────────────────────────────
@@ -299,7 +297,7 @@ _EN = {
     "langue.groupe_ok": "✅ The group language is now *English*.",
 
     "kyc.demande_nom": (
-        "👋 Welcome to *Katechon OS* — BADF Ltd\n\n"
+        "👋 Welcome to *Katechon OS*, BADF Ltd\n\n"
         "Just one question to set up your space:\n\n"
         "What is your *first name or nickname*?"
     ),
@@ -318,7 +316,7 @@ _EN = {
         "👋 Welcome *{nom}*!\n\n"
         "Your account was set up by your admin.\n"
         "Type *menu* to see your options.\n\n"
-        "_Katechon OS — BADF Ltd_"
+        "_Katechon OS, BADF Ltd_"
     ),
     "membre.menu": (
         "1 · 💰 Balance & status\n"
@@ -346,8 +344,7 @@ _EN = {
         f"{_SEP}\n"
         "👤 {nom}\n"
         "📱 {wa}\n"
-        "Status: {icone} {statut}\n"
-        "Score: {etoiles} ({score}/100)\n\n"
+        "Status: {icone} {statut}\n\n"
         "💰 Debt: *{dette:,} FCFA*\n"
         "🔒 Deposit held: *{caution:,} FCFA*\n"
         "📋 Late-payment penalties (IRA): *{ira:,} FCFA*\n"
@@ -369,7 +366,6 @@ _EN = {
         "⏩ *PAY IN ADVANCE*\n"
         "Pay several periods ahead to:\n"
         "✅ Avoid late-payment penalties (IRA)\n"
-        "✅ Improve your trust score\n"
         "✅ Secure your place\n\n"
         "How many periods do you want to pay?\n"
         "(Type a number between 2 and 10)\n\n"
@@ -381,13 +377,13 @@ _EN = {
     "membre.annule": "❌ Cancelled.",
     "membre.annule_pied": "❌ Cancelled.\n_Type *menu*_",
     "membre.choix_invalide": "❌ Invalid choice.",
-    "membre.collecte_absente": "— ask your admin",
+    "membre.collecte_absente": "ask your admin",
     "membre.cotisation_dm": (
-        "💰 *CONTRIBUTION — {nom}*\n\n"
+        "💰 *CONTRIBUTION, {nom}*\n\n"
         "Amount: *{total:,} FCFA*\n\n"
         "📱 Send to: *{numero}*\n"
         "📸 Then post the *screenshot* in the WhatsApp group.\n\n"
-        "_Katechon OS — BADF Ltd_"
+        "_Katechon OS, BADF Ltd_"
     ),
     "membre.paiement_periodes": " ({n} periods)",
     "membre.paiement_cotisation": (
@@ -396,7 +392,7 @@ _EN = {
         "Amount: *{total:,} FCFA*\n\n"
         "📱 Send *{mise:,} FCFA* to your admin's collection number.\n"
         "📸 Then post the screenshot in the WhatsApp group.\n\n"
-        "_Katechon OS — BADF Ltd_"
+        "_Katechon OS, BADF Ltd_"
     ),
     "membre.erreur_paiement": "❌ Payment error. Contact an admin.",
     "membre.signalement": ("🎧 *CUSTOMER SERVICE*\n"
@@ -430,7 +426,7 @@ _EN = {
     ),
     "membre.chgnum_invalide": "❌ Invalid Cameroonian number.\nFormat: *+2376XXXXXXXX*",
     "membre.chgnum_meme": "❌ This is already your current number.",
-    "membre.chgnum_banni": "❌ Banned account — number change not possible.",
+    "membre.chgnum_banni": "❌ Banned account, number change not possible.",
     "membre.chgnum_doublon": "❌ This number is already used by another member.",
     "membre.chgnum_confirm": (
         "📱 *CONFIRMATION*\n\n"
@@ -452,10 +448,10 @@ _EN = {
         "📸 Send the screenshot to this bot in a private message.\n"
         "   Required reference in the message: `{ref}`\n\n"
         "Once confirmed, your account will move to *{nouveau}*.\n\n"
-        "_Katechon OS — BADF Ltd_"
+        "_Katechon OS, BADF Ltd_"
     ),
     "membre.aide": (
-        "ℹ️ *HELP — KATECHON OS*\n"
+        "ℹ️ *HELP, KATECHON OS*\n"
         f"{_SEP}\n"
         "📱 MTN: *✱126✱AMOUNT✱CODE#* (MTN)\n"
         "📱 Orange: *#150✱AMOUNT✱CODE#* (Orange)\n\n"
@@ -473,9 +469,9 @@ _EN = {
         "If you have just joined, contact an admin.\n"
         "_Type *menu*_"
     ),
-    "membre.rang_titre": f"📅 *MY RANK — KATECHON OS*\n{_SEP}",
+    "membre.rang_titre": f"📅 *MY RANK, KATECHON OS*\n{_SEP}",
     "membre.rang_ligne": (
-        "🏦 *{nom}* — Cycle {cycle}\n"
+        "🏦 *{nom}*, Cycle {cycle}\n"
         "   📌 You are *no. {ordre}* on the list\n"
         "   👥 People before you: *{avant}*\n"
         "   💰 Estimated payout: *{net:,} FCFA* (net)\n"
@@ -489,9 +485,9 @@ _EN = {
         "The deposit is taken when you receive your payout.\n"
         "_Type *menu*_"
     ),
-    "membre.caution_titre": f"🔒 *MY DEPOSIT — KATECHON OS*\n{_SEP}\n💰 Total held: *{{total:,}} FCFA*\n",
+    "membre.caution_titre": f"🔒 *MY DEPOSIT, KATECHON OS*\n{_SEP}\n💰 Total held: *{{total:,}} FCFA*\n",
     "membre.caution_condition": "Released once you have contributed for the *{n}* remaining member(s)",
-    "membre.caution_ligne": "{icone} *{nom}* — {statut}\n   {montant:,} FCFA ({pct}%) | Payout: {date}\n",
+    "membre.caution_ligne": "{icone} *{nom}*, {statut}\n   {montant:,} FCFA ({pct}%) | Payout: {date}\n",
     "membre.caution_ligne_condition": "   _{condition}_",
     "membre.caution_pied": (
         f"{_SEP}\n"
@@ -500,7 +496,7 @@ _EN = {
     ),
     "membre.aucune_tontine_active": "❌ No active tontine.\n_Type *menu*_",
     "membre.choisir_titre": "💳 *CHOOSE YOUR TONTINE*\n",
-    "membre.choisir_ligne": "{i}. {nom} — {total:,} FCFA (x{n})",
+    "membre.choisir_ligne": "{i}. {nom}: {total:,} FCFA (x{n})",
     "membre.choisir_pied": "\nType the *number* or *0* to cancel.",
 
     "tg.numero": _NUMERO_EN,

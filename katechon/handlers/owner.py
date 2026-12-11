@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from katechon.core.audit import log_audit
 from katechon.core.db import fetchall, fetchone, get_conn, q, release_conn
 from katechon.core.etat import _sessions_owner
-from katechon.finance.paiement import rapport_dettes_badf_admin
+from katechon.finance.paiement import groupe_a_l_arret, nb_membres_cotisants, rapport_dettes_badf_admin
 from katechon.core.socle import _est_jour_cotisation, est_owner
 from katechon.messaging.whatsapp import OWNER_WA, wa_groupe, wa_owner, wa_prive
 from katechon.messaging.style import SEP
@@ -26,24 +26,24 @@ def _owner_trust_stats() -> str:
     précision et rappel, pour la version du modèle en service et pour toutes."""
     conn = get_conn()
     try:
-        lignes = ["🛡️ *TRUST GRAPH — BILAN MESURÉ*", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
+        lignes = ["🛡️ *TRUST GRAPH : BILAN MESURÉ*", "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]
         for version in (VERSION_MODELE, None):
             b = bilan_trust_graph(conn, version)
-            lignes.append(f"\n*Version {b['version']}* — {b['issues_connues']} issue(s) connue(s)")
+            lignes.append(f"\n*Version {b['version']}*, {b['issues_connues']} issue(s) connue(s)")
             for niveau in ("rouge", "orange", "jaune", "vert"):
                 n = b["niveaux"][niveau]
                 lignes.append(f"  {niveau:<6} : {n['notes']} noté(s) | {n['mauvaises']} mauvaise(s) | "
                               f"{n['bonnes']} bonne(s) | {n['inconnues']} en attente | "
                               f"décisions : {n['decision_dernier']} dernier / {n['decision_bloquer']} bloquer / "
                               f"{n['decision_laisser']} laisser")
-            pr = "—" if b["precision"] is None else f"{b['precision']:.0%}"
-            rp = "—" if b["rappel"] is None else f"{b['rappel']:.0%}"
+            pr = "pas encore" if b["precision"] is None else f"{b['precision']:.0%}"
+            rp = "pas encore" if b["rappel"] is None else f"{b['rappel']:.0%}"
             lignes.append(f"  Précision (orange+rouge) : {pr} | Rappel : {rp}")
         # Calibrage : la base du pourcentage montré aux admins, tranche par tranche.
         lignes.append(f"\n*Calibrage {VERSION_MODELE}* (fuites constatées par tranche de score)")
         tranches = calibrage_par_tranche(conn)
         for r in tranches:
-            pct = f"{round(100 * r['fuites'] / r['connues'])} %" if r["connues"] else "—"
+            pct = f"{round(100 * r['fuites'] / r['connues'])} %" if r["connues"] else "pas encore"
             lignes.append(f"  {r['tranche']}-{r['tranche'] + 9} : {r['notes']} noté(s) | "
                           f"{r['connues']} issue(s) | {r['fuites']} fuite(s) | {pct} | "
                           f"{r['ecartes']} écarté(s) après intervention")
@@ -78,7 +78,7 @@ def traiter_menu_owner(wa: str, texte: str) -> str | None:
             f"Heure        : {datetime.now().strftime('%d/%m/%Y %H:%M:%S')}\n\n"
             f"Ce numéro a tenté d'accéder au tableau de bord owner.\n"
             f"Accès refusé. Aucune donnée n'a été transmise.\n\n"
-            f"_KATECHON OS — BADF Ltd_"
+            f"_KATECHON OS, BADF Ltd_"
         )
         log_audit("TENTATIVE_USURPATION",
                   f"Mot-clé owner utilisé par {wa}", wa)
@@ -185,7 +185,7 @@ def traiter_menu_owner(wa: str, texte: str) -> str | None:
 def _owner_menu_principal() -> str:
     now = datetime.now().strftime("%d/%m/%Y %H:%M")
     return (
-        "🏛️ *BADF Ltd — TABLEAU DE BORD*\n"
+        "🏛️ *TABLEAU DE BORD BADF Ltd*\n"
         f"_{now}_\n"
         f"{SEP}\n"
         "1 · 📊 Rapport du jour\n"
@@ -206,7 +206,7 @@ def _bloc_ira_membres(ira: int) -> str:
     """Pénalités IRA prélevées : elles reviennent aux membres ponctuels du
     groupe (dissuasion, pas revenu), donc hors de tout total BADF."""
     return (
-        f"🤝 *PÉNALITÉS IRA — fonds des membres ponctuels*\n"
+        f"🤝 *PÉNALITÉS IRA (fonds des membres ponctuels)*\n"
         f"  Prélevées (hors revenu BADF) : *{ira:,} FCFA*\n\n"
     )
 
@@ -265,14 +265,14 @@ def _owner_rapport_jour() -> str:
                 "SELECT COUNT(*) n FROM adhesions WHERE tontine_id=%s AND statut='Actif'",
                 (t["id"],))["n"]
             detail += (
-                f"\n  *{t['nom']}* — {t_cot}/{t_total} cotisants"
+                f"\n  *{t['nom']}*, {t_cot}/{t_total} cotisants"
                 f" | FMP: {t_fmp:,} FCFA"
             )
 
         total_badf = fmp + cautions_saisies["v"]
 
         return (
-            f"📊 *RAPPORT DU JOUR — {datetime.now().strftime('%d/%m/%Y')}*\n"
+            f"📊 *RAPPORT DU JOUR, {datetime.now().strftime('%d/%m/%Y')}*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"💰 *REVENUS BADF Ltd*\n"
             f"  Commission FMP (2%)     : *{fmp:,} FCFA*\n"
@@ -292,7 +292,7 @@ def _owner_rapport_jour() -> str:
 
 
 def _owner_rapport_semaine() -> str:
-    return _owner_historique_n_jours(7, titre="RAPPORT — 7 DERNIERS JOURS")
+    return _owner_historique_n_jours(7, titre="RAPPORT DES 7 DERNIERS JOURS")
 
 
 def _owner_rapport_mois() -> str:
@@ -339,7 +339,7 @@ def _owner_rapport_mois() -> str:
 def _owner_historique_n_jours(nb_jours: int, titre: str = None) -> str:
     conn = get_conn()
     try:
-        titre = titre or f"RAPPORT — {nb_jours} DERNIERS JOURS"
+        titre = titre or f"RAPPORT DES {nb_jours} DERNIERS JOURS"
         debut = (datetime.now() - timedelta(days=nb_jours)).strftime("%Y-%m-%d")
 
         fmp = fetchone(conn, """
@@ -416,7 +416,7 @@ def _owner_tontines_actives() -> str:
                 total_membres += nb
 
         return (
-            f"🏦 *ÉTAT DES TONTINES — BADF Ltd*\n"
+            f"🏦 *ÉTAT DES TONTINES, BADF Ltd*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
             + "".join(lignes) +
             f"\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -430,7 +430,7 @@ def _owner_tontines_actives() -> str:
 def _owner_reserve_badf() -> str:
     """Remplacé par rapport dettes BADF v9.17."""
     return rapport_dettes_badf_admin(OWNER_WA) or (
-        "💼 *DETTES BADF*\n\nAucune dette en attente aujourd'hui.\n\n_Katechon OS — BADF Ltd_"
+        "💼 *DETTES BADF*\n\nAucune dette en attente aujourd'hui.\n\n_Katechon OS, BADF Ltd_"
     )
 
 
@@ -450,7 +450,7 @@ def _owner_membres_stats() -> str:
             WHERE date_adhesion >= date_trunc('month', CURRENT_DATE)
         """)["n"]
         return (
-            f"👥 *STATISTIQUES MEMBRES — BADF Ltd*\n"
+            f"👥 *STATISTIQUES MEMBRES, BADF Ltd*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"  Total inscrits   : *{total}*\n"
             f"  Actifs           : {actifs}\n"
@@ -499,10 +499,10 @@ def _owner_fugitifs_stats() -> str:
         lignes = []
         for f in derniers:
             date = f["created_at"].strftime("%d/%m/%Y") if f["created_at"] else "?"
-            lignes.append(f"  {f['nom_complet']} — {f['tontine']} ({date})")
+            lignes.append(f"  {f['nom_complet']}, {f['tontine']} ({date})")
 
         return (
-            f"🚨 *RAPPORT FUGITIFS — BADF Ltd*\n"
+            f"🚨 *RAPPORT FUGITIFS, BADF Ltd*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"  Total fugitifs détectés : *{total_fugitifs}*\n\n"
             f"  Cautions saisies        : {cautions_saisies['n']} → *{cautions_saisies['v']:,} FCFA*\n"
@@ -560,13 +560,20 @@ def rapport_groupes_fin_journee():
         h_limite = int((t["heure_limite"] or "18:00").split(":")[0])
         if (h_limite + 1) % 24 != heure_now:
             continue
-        nb_a    = fetchone(conn,
-            "SELECT COUNT(*) n FROM adhesions WHERE tontine_id=%s AND statut='Actif'",
-            (t["id"],))["n"]
+        if groupe_a_l_arret(conn, t["id"]):
+            continue   # personne ne doit cotiser : pas de bilan « 100 % » sur un groupe à l'arrêt
+        nb_a    = nb_membres_cotisants(conn, t["id"])   # suspendus et bannis ne sont plus comptés
+        if not nb_a:
+            continue   # aucun cotisant (places encore à inscrire) : pas de « PARFAIT » sur 0 membre
+        # Les payeurs sont comptés avec la même règle que les membres : jamais plus de 100 %.
         nb_p    = fetchone(conn, """
-            SELECT COUNT(DISTINCT membre_id) n FROM transactions
-            WHERE tontine_id=%s AND type_transaction='Cotisation'
-              AND statut='Confirmee' AND date_heure::date=CURRENT_DATE
+            SELECT COUNT(DISTINCT tr.membre_id) n
+            FROM transactions tr
+            JOIN adhesions a ON a.membre_id = tr.membre_id AND a.tontine_id = tr.tontine_id
+            JOIN membres m   ON m.id = tr.membre_id
+            WHERE tr.tontine_id=%s AND tr.type_transaction='Cotisation'
+              AND tr.statut='Confirmee' AND tr.date_heure::date=CURRENT_DATE
+              AND a.statut='Actif' AND m.statut_global NOT IN ('Suspendu_global','Banni')
         """, (t["id"],))["n"]
         nb_att  = fetchone(conn, """
             SELECT COUNT(*) n FROM cotisations_manuelles
@@ -582,7 +589,7 @@ def rapport_groupes_fin_journee():
         retards = nb_a - nb_p
 
         wa_groupe(t["whatsapp_groupe"] or t["nom"],
-            f"📊 *BILAN DU JOUR — {t['nom']}*\n"
+            f"📊 *BILAN DU JOUR, {t['nom']}*\n"
             f"🗓️ {datetime.now().strftime('%d/%m/%Y')}\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
             f"👥 Membres  : {nb_a}\n"
@@ -591,9 +598,9 @@ def rapport_groupes_fin_journee():
             f"⏰ Retards   : {retards}\n"
             f"💰 Collecté  : *{tot:,} FCFA*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            + ("✅ *PARFAIT — 100% de participation !*" if retards == 0
+            + ("✅ *PARFAIT, 100% de participation !*" if retards == 0
                else f"⚠️ *{retards} membre(s) en retard.*")
-            + f"\n\n_Katechon OS — BADF Ltd_"
+            + f"\n\n_Katechon OS, BADF Ltd_"
         )
 
     release_conn(conn)

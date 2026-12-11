@@ -20,7 +20,7 @@ WhatsApp is strictly our Trojan horse for hyper-viral, friction-free distributio
 
 | Layer | Technology | Detail |
 |-------|-----------|--------|
-| Runtime | Python 3.11 | 10,351 lines, single orchestrator file |
+| Runtime | Python 3.11 | 19,230 lines in the `katechon` package, split into 5 modules: core, security, finance, messaging, handlers |
 | HTTP server | Flask + Waitress | 70 threads, port 5000 |
 | Database | PostgreSQL 18 | ThreadedConnectionPool maxconn=80, 17 tables |
 | Scheduler | APScheduler | 20 cron/interval jobs, timezone Africa/Douala |
