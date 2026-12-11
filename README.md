@@ -180,9 +180,9 @@ One protocol. Every informal economy. No competitor has built cross-ROSCA infras
 
 ---
 
-## Phase 2: The Parametric Insurance Layer
+## Phase 2: ACHILLE OS, Cross-Border Payments in USDC
 
-Phase 2 turns the Trust Graph into the pricing engine of parametric insurance for the unbanked. A parametric policy pays a fixed amount as soon as a measurable trigger occurs, with no claim file and no loss adjuster: a member who flees after his payout, a cycle that breaks, a drought or flood index crossing its threshold in the group's region. KATECHON OS already records every contribution, every payout and every flight with its date, so the trigger is verified by the ledger itself and the premium is priced on measured behavior, never on declarations. Members keep paying with the mobile money they already use, and the cover rides on the cycle they already run. The Trust Graph also becomes the underwriting layer for non-bank credit across five continents. We are not building a Cameroonian fintech. We are building the infrastructure layer that two billion people will eventually need.
+ACHILLE OS is the continuation of KATECHON OS: the same WhatsApp distribution, the same Trust Graph, now applied to cross-border payments. A trader in Douala who pays a supplier in China, or in any other Global South country, simply writes it on WhatsApp, for example "pay my supplier in Guangzhou 2,000,000 FCFA". ACHILLE OS converts the local mobile money into USDC, moves it across the border and pays the supplier out in his own currency. The user never sees a wallet, a seed phrase or a token: he sends a prompt, he gets a receipt. Crypto stays invisible, the stable dollar rail does the work underneath. The Trust Graph built inside the tontines becomes the identity and risk layer of every payment.
 
 ---
 
@@ -190,10 +190,9 @@ Phase 2 turns the Trust Graph into the pricing engine of parametric insurance fo
 
 | # | Source | Model |
 |---|--------|-------|
-| 1 | **Cycle protection premium** | Small premium per member per cycle; the group is paid if a member flees after his payout |
-| 2 | **Index cover premiums** | Weather and event covers (drought, flood) sold through the same groups, paid automatically when the index triggers |
-| 3 | **Pricing and distribution commission** | Risk carried by a licensed insurer or reinsurer; BADF keeps a commission for pricing and distribution |
-| 4 | **Credit underwriting** | Origination fee on micro-loans priced by Trust Graph score |
+| 1 | **Conversion spread** | Margin on each local currency to USDC to supplier currency conversion |
+| 2 | **Transfer fee** | Fixed fee per cross-border supplier payment |
+| 3 | **Trade credit** | Fee on supplier payments advanced to traders, priced by Trust Graph score |
 
 ---
 
@@ -212,7 +211,7 @@ c0a93fa  feat: message intro tontine en cours: dissuasion comportementale compl√
 
 ## 5 Structural Moats
 
-1. **Trust Graph**: the strongest moat. 24 to 36 months of irreplicable behavioral data. First behavioral credit bureau for Global South populations that traditional rating agencies have never seen. Builds only with time, impossible to buy or copy. In Phase 2, it becomes a compounding flywheel: more members generate more behavioral data, which enables sharper insurance and credit pricing, which lowers premiums, which attracts more members. The same self-reinforcing dynamic Stripe built on fraud data, applied to the 400M-person unbanked segment.
+1. **Trust Graph**: the strongest moat. 24 to 36 months of irreplicable behavioral data. First behavioral credit bureau for Global South populations that traditional rating agencies have never seen. Builds only with time, impossible to buy or copy. In Phase 2, it becomes a compounding flywheel: more members generate more behavioral data, which enables safer and cheaper cross-border payments through ACHILLE OS, which attracts more members. The same self-reinforcing dynamic Stripe built on fraud data, applied to the 400M-person unbanked segment.
 
 2. **2G-native**: absolute technical barrier. Zero tech competitor capable of serving this market. Silicon Valley cannot architect below 4G. By design here.
 
