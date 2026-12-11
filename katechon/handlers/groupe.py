@@ -173,7 +173,7 @@ def _refuser_liaison_groupe(tontine: dict, group_id: str, group_name: str):
     log.warning(f"Liaison refusée : groupe {group_id} ({group_name!r}) -> tontine {tontine['id']}")
     log_audit("GROUPE_LIAISON_REFUSEE",
               f"Groupe:{group_id} Nom:{group_name[:60]} Tontine:{tontine['id']}")
-    texte = (f"⚠️ *TENTATIVE DE LIAISON REFUSÉE — {tontine['nom']}*\n\n"
+    texte = (f"⚠️ *TENTATIVE DE LIAISON REFUSÉE, {tontine['nom']}*\n\n"
              f"Un autre groupe WhatsApp portant le nom de votre tontine a ajouté le bot et a "
              f"tenté de s'y lier. Ses membres ne sont pas inscrits : rien n'a changé.\n"
              f"Groupe : {group_id}\n\n_Katechon OS - BADF Ltd_")
@@ -243,7 +243,7 @@ def _bot_ajoute_groupe(group_id: str, group_name: str, participants: list = []):
 
             _t.sleep(2)
             _wa_send_group_chatid(group_id,
-                f"🏛️ *{tontine['nom']} — Katechon OS*\n\n"
+                f"🏛️ *{tontine['nom']}, Katechon OS*\n\n"
                 f"🛡️ *CADRE JURIDIQUE ET SÉCURITÉ ANTIFRAUDE*\n\n"
                 f"Pour le confort et la protection absolue des fonds de nos membres honnêtes, "
                 f"*Katechon OS* opère sous un protocole de sécurité strict :\n\n"
@@ -389,7 +389,7 @@ def traiter_config_tontine(wa: str, texte: str) -> Optional[str]:
 
 def demande_liste_passage(nom: str, telegram: bool) -> str:
     """La demande de liste de bouffage envoyée à l'admin (et sa relance)."""
-    return (f"📋 *LISTE DE BOUFFAGE — {nom}*\n\n"
+    return (f"📋 *LISTE DE BOUFFAGE, {nom}*\n\n"
             "Envoyez-moi maintenant l'ordre de bouffage, une ligne par passage :\n"
             "*01- Prénom JJ/MM/AA*\n\n"
         "Exemple :\n01- Awa 05/12/26\n02- Paul 06/12/26\n"
@@ -458,7 +458,7 @@ def _etape_config_tontine(wa: str, texte: str) -> Optional[str]:
             sess["etape"] = "jour"
             return (
                 f"✅ Type : *Hebdomadaire*\n\n"
-                "Question *2b/3* — Quel *jour de la semaine* ?\n\n"
+                "Question *2b/3* : Quel *jour de la semaine* ?\n\n"
                 "L = Lundi\nM = Mardi\nX = Mercredi\nJ = Jeudi\n"
                 "V = Vendredi\nS = Samedi\nD = Dimanche"
             )
@@ -466,7 +466,7 @@ def _etape_config_tontine(wa: str, texte: str) -> Optional[str]:
             sess["etape"] = "jour"
             return (
                 f"✅ Type : *Mensuelle*\n\n"
-                "Question *2b/3* — Quel *jour du mois* ? (1 à 28)\n"
+                "Question *2b/3* : Quel *jour du mois* ? (1 à 28)\n"
                 "_(ex : 1 = 1er de chaque mois)_"
             )
 
@@ -609,14 +609,14 @@ def _etape_config_tontine(wa: str, texte: str) -> Optional[str]:
                 conn2.commit()
                 release_conn(conn2)
             _wa_send_groupe(group_id,
-                f"🤖 *Katechon OS — {group_name}*\n"
+                f"🤖 *Katechon OS, {group_name}*\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
                 f"Tontine configurée avec succès !\n\n"
-                f"✅ *{inscrits} membre(s) auto-inscrit(s)* — inscription automatique, aucune démarche requise pour l'instant.\n\n"
+                f"✅ *{inscrits} membre(s) auto-inscrit(s)* : aucune démarche requise pour l'instant.\n\n"
                 f"📸 Continuez à envoyer vos screenshots de cotisation comme d'habitude.\n\n"
                 f"📋 La vérification d'identité (KYC) sera demandée à chacun "
                 f"à la *fin du cycle en cours*.\n\n"
-                f"_Katechon OS — BADF Ltd_"
+                f"_Katechon OS, BADF Ltd_"
             )
         else:
             _wa_send_groupe(group_id, msg_intro_groupe(
@@ -638,7 +638,7 @@ def _etape_config_tontine(wa: str, texte: str) -> Optional[str]:
         )
 
         msg_statut = (
-            "Membres auto-inscrits — KYC reporté à la fin du cycle."
+            "Membres auto-inscrits, KYC reporté à la fin du cycle."
             if data.get("deja_en_cours")
             else "Message d'intro envoyé dans le groupe."
         )
@@ -864,10 +864,10 @@ def publier_lien_inscription(group_id: str, tontine_id: int, nom: str, admin_wa:
     if not lien:
         log.warning(f"⚠️ Lien d'inscription indisponible pour {nom} (getMe) : à redemander avec /lien")
         return False
-    texte = (f"🔗 *Inscription — {nom}*\n\n"
+    texte = (f"🔗 *Inscription, {nom}*\n\n"
              f"Pour rejoindre la tontine, cliquez sur ce lien puis suivez les étapes en privé :\n"
              f"{lien}\n\n"
-             f"_Katechon OS — BADF Ltd_")
+             f"_Katechon OS, BADF Ltd_")
     _wa_send_group_chatid(group_id, texte)
     if admin_wa:
         wa_prive(admin_wa, texte)
@@ -923,7 +923,7 @@ def _groupe_rappel_manuel(wa_admin: str, group_id: str) -> str:
         )
     finally:
         release_conn(conn2)
-    num_col = adm_col["numero_collecte"] if adm_col else "— demandez à l'admin"
+    num_col = adm_col["numero_collecte"] if adm_col else "à demander à l'admin"
 
     return carte_groupe(
         "⏰", "Rappel cotisation", tontine["nom"],

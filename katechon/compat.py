@@ -94,10 +94,10 @@ from katechon.core.health import (                 # @healed, état de santé, a
 # ── Validation credentials Green API au démarrage ─────────────────────────
 if not GREENAPI_WEBHOOK_SECRET:
     logging.getLogger(__name__).error(
-        "❌ GREENAPI_WEBHOOK_SECRET manquant — webhook sera refusé en 503")
+        "❌ GREENAPI_WEBHOOK_SECRET manquant, webhook sera refusé en 503")
 if not GREENAPI_INSTANCE_ID or not GREENAPI_TOKEN:
     logging.getLogger(__name__).error(
-        "❌ GREENAPI_INSTANCE_ID / GREENAPI_TOKEN manquants — envoi impossible")
+        "❌ GREENAPI_INSTANCE_ID / GREENAPI_TOKEN manquants, envoi impossible")
 
 
 from katechon.core.pays import (   # katechon/core/pays.py
@@ -248,6 +248,7 @@ from katechon.finance.trust_graph import (
     commande_admin_cas_resolu, lever_pauses_echues, message_pause_refusee,
     VERSION_MODELE, journaliser_score, enregistrer_issue, bilan_trust_graph, texte_faits,
     decision_admin, texte_reponse_admin, argent_en_jeu, texte_argent, probabilite_mesuree, calibrage_par_tranche,
+    ligne_pourcentage,
 )
 
 
