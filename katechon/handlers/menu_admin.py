@@ -741,7 +741,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
     elif texte == "2" and sess["etape"] == "menu":
         conn    = get_conn()
         membres = fetchall(conn, """
-            SELECT m.nom_complet, m.whatsapp, m.score_confiance,
+            SELECT m.nom_complet, m.whatsapp,
                    a.statut, a.nombre_places
             FROM adhesions a JOIN membres m ON m.id=a.membre_id
             WHERE a.tontine_id=%s ORDER BY m.nom_complet
@@ -751,9 +751,9 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         actifs  = sum(1 for m in membres if m["statut"] == "Actif")
         lines   = [f"👥 *MEMBRES, {tnom}*\nTotal:{total} | Actifs:{actifs}\n"]
         for m in membres[:25]:
-            risk = "🔴" if m["score_confiance"] < 50 else ("🟡" if m["score_confiance"] < 75 else "🟢")
             st   = "✅" if m["statut"] == "Actif" else "⚠️"
-            lines.append(f"{risk}{st} {m['nom_complet']} ({m['nombre_places']}p)")
+            # Le score de confiance est confidentiel (owner) : aucune couleur qui le trahirait.
+            lines.append(f"{st} {m['nom_complet']} ({m['nombre_places']}p)")
         if total > 25:
             lines.append(f"... et {total-25} autres")
         return "\n".join(lines)
@@ -764,7 +764,7 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         t       = fetchone(conn, "SELECT cycle_actuel FROM tontines WHERE id=%s", (tid,))
         passages = fetchall(conn, """
             SELECT lp.ordre, lp.statut, lp.nickname, lp.date_bouffage,
-                   m.nom_complet, m.score_confiance
+                   m.nom_complet
             FROM liste_passage lp
             LEFT JOIN membres m ON m.id = lp.membre_id
             WHERE lp.tontine_id=%s AND lp.cycle=%s
@@ -776,11 +776,10 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             s    = {"Paye": "✅", "En_attente": "⏳", "Notifie": "🔔",
                     "Intercepte": "🚫", "Cede": "🔄"}.get(p["statut"], "❓")
             nom  = p["nom_complet"] or p["nickname"] or "???"
-            risk = "🔴" if p["score_confiance"] and p["score_confiance"] < 50 else ""
             lien = "" if p["nom_complet"] else " _(non enrôlé)_"
             date = f"  📅 {p['date_bouffage']}" if p["date_bouffage"] else ""
             lines.append(
-                f"{str(p['ordre']).zfill(2)}- {s}{risk} {nom}{lien}{date}"
+                f"{str(p['ordre']).zfill(2)}- {s} {nom}{lien}{date}"
             )
         return "\n".join(lines) if passages else f"⚠️ Aucune liste enregistrée pour {tnom}\nUtilisez l'option 16 pour envoyer la liste."
 
@@ -1155,7 +1154,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
         release_conn(conn)
         lines = [
             f"🔍 *HISTORIQUE, {m['nom_complet']}*",
-            f"📱 {num} | Score: {m['score_confiance']}/100",
+            # Score de confiance : owner seulement, jamais l'admin.
+            f"📱 {num}" + (f" | Score: {m['score_confiance']}/100" if est_owner(wa) else ""),
             f"Statut: {m['statut_global']}",
             f"Bouffages: {m['nb_bouffages']} | Caution bloquée: {caution:,} FCFA\n",
             "*Tontines :*"
@@ -1208,7 +1208,8 @@ def traiter_menu_admin(wa: str, texte: str) -> str:
             lines.append(
                 f"⚠️ *{f['nom_complet']}* | {f['whatsapp']}\n"
                 f"   Retard: {f['jours_retard']}j | Doit: {f['montant_du']:,}F\n"
-                f"   Alerte: {f['type_alerte']} | Score: {f['score_confiance']}"
+                f"   Alerte: {f['type_alerte']}"
+                + (f" | Score: {f['score_confiance']}" if est_owner(wa) else "")
             )
         lines.append("\n_Tapez *10* pour saisir une caution._")
         return "\n".join(lines)

@@ -291,10 +291,9 @@ def traiter_menu_membre(wa: str, texte: str, est_media: bool = False) -> str:
         release_conn(conn)
         st_icon = {"Actif": "✅", "Suspendu_global": "🔴", "Banni": "🚫"}.get(
             membre["statut_global"], "❓")
-        stars = "⭐" * max(1, membre["score_confiance"] // 20)
         return t("membre.profil", lang, nom=membre["nom_complet"], wa=wa, icone=st_icon,
-                 statut=libelle("statut", membre["statut_global"], lang), etoiles=stars,
-                 score=membre["score_confiance"], dette=membre["solde_dette"], caution=caution,
+                 statut=libelle("statut", membre["statut_global"], lang),
+                 dette=membre["solde_dette"], caution=caution,
                  ira=dettes, bouffages=membre["nb_bouffages"])
 
     # ── 2 : Mes tontines ─────────────────────────────────────────────────

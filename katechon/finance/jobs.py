@@ -1036,8 +1036,8 @@ def rappel_non_cotisants():
                 emoji_pression = "🚨"
                 phrase = "L'heure limite approche. Chaque minute de retard = pénalité IRA."
 
-            # Le score de confiance est réservé aux admins : ni le chiffre ni une couleur
-            # qui le trahirait n'est montré au groupe.
+            # Le score de confiance est réservé au owner : ni le chiffre, ni une couleur,
+            # ni l'ordre de la liste qui le trahiraient ne sont montrés au groupe.
             noms = "\n".join(f"  ▫️ {r['nom_complet']}" for r in retards)
 
             msg_rappel = carte_groupe(
