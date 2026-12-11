@@ -253,7 +253,7 @@ def texte_reponse_admin(ref) -> str:
     """Les trois décisions proposées à l'admin, ou rien sans référence (journal en panne)."""
     if not ref:
         return ""
-    return (f"   Réf. *TG-{ref}* — votre décision :\n"
+    return (f"   Réf. *TG-{ref}*. Votre décision :\n"
             f"      ▪ *DERNIER {ref}* : son tour passe en fin de liste, il ne peut plus partir "
             f"avec l'argent des autres\n"
             f"      ▪ *BLOQUER {ref}* : son bouffage est retenu jusqu'à ce que vous le débloquiez\n"
@@ -1039,7 +1039,7 @@ def alerter_risques_bouffage_imminent():
             if not deja_penalise:
                 delta = -15 if score_dict["niveau"] == "rouge" else -7
                 _update_score_confiance(conn, p["membre_id"], delta=delta,
-                    raison=f"Trust Graph {score_dict['niveau']} J-{jours_avant} — {p['nom_tontine']}")
+                    raison=f"Trust Graph {score_dict['niveau']} J-{jours_avant}, {p['nom_tontine']}")
                 q(conn, """INSERT INTO alertes_fugue
                            (membre_id, tontine_id, type_alerte, jours_retard, montant_du)
                            VALUES (%s, %s, %s, %s, 0) ON CONFLICT DO NOTHING""",
@@ -1049,7 +1049,7 @@ def alerter_risques_bouffage_imminent():
         # Envoyer un seul DM groupé par admin
         for admin_wa, alertes in alertes_par_admin.items():
             msg = (
-                f"🛡️ *PRÉDICTION RISQUE — BOUFFAGES À VENIR*\n"
+                f"🛡️ *PRÉDICTION DE RISQUE SUR LES BOUFFAGES À VENIR*\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"Le système prédictif a détecté {len(alertes)} membre(s) "
                 f"à risque dans les 7 prochains jours.\n\n"
@@ -1157,7 +1157,7 @@ def commande_admin_score_risque(wa_admin: str, nom_membre: str) -> str:
         # Ce que voit l'admin : couleur, faits datés, pourcentage constaté (s'il est
         # mesuré), argent en jeu. Le score reste confidentiel (donnée interne du modèle).
         msg = (
-            f"🛡️ *RISQUE DE FUITE — {membre['nom_complet']}* {emoji}\n"
+            f"🛡️ *RISQUE DE FUITE, {membre['nom_complet']}* {emoji}\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"{texte_faits(result.get('faits'), result.get('signaux'), '      ')}\n"
             f"{ligne_pourcentage(pourcentage, '   ')}"
@@ -1165,7 +1165,7 @@ def commande_admin_score_risque(wa_admin: str, nom_membre: str) -> str:
         )
         if est_owner(wa_admin):
             # Owner seulement : la donnée interne du modèle.
-            msg += (f"\n🔒 *Détail owner* — Score {result['score']}/100 · {VERSION_MODELE}\n")
+            msg += (f"\n🔒 *Détail owner* : score {result['score']}/100 · {VERSION_MODELE}\n")
             for k, v in result["features"].items():
                 msg += f"   {k.replace('_', ' ').capitalize()} : {v}\n"
         msg += (
@@ -1289,7 +1289,7 @@ def commande_admin_cas_difficile(wa_admin: str, args_texte: str) -> str:
         """, (tontine_id, wa_admin))
 
         msg_aux_autres = (
-            f"🤝 *CAS DIFFICILE — DÉCISION COLLECTIVE REQUISE*\n"
+            f"🤝 *CAS DIFFICILE : DÉCISION COLLECTIVE REQUISE*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"Tontine    : *{nom_tontine}*\n"
             f"Déclaré par : {nom_declarant}\n"
@@ -1299,8 +1299,8 @@ def commande_admin_cas_difficile(wa_admin: str, args_texte: str) -> str:
             f"   Aucune sanction automatique pendant ce délai.\n\n"
             f"💬 Discutez avec les autres admins et décidez collectivement.\n"
             f"   Quand vous avez tranché, l'admin déclarant peut taper :\n"
-            f"   • *cas_resolu {nom_membre.split()[0]} reprend* — pour réactiver\n"
-            f"   • *cas_resolu {nom_membre.split()[0]} retire* — pour retirer définitivement\n\n"
+            f"   • *cas_resolu {nom_membre.split()[0]} reprend* pour réactiver\n"
+            f"   • *cas_resolu {nom_membre.split()[0]} retire* pour retirer définitivement\n\n"
             f"_BADF Ltd · Escalade humaine_"
         )
         release_conn(conn)
@@ -1458,17 +1458,17 @@ def commande_admin_cas_resolu(wa_admin: str, args_texte: str) -> str:
         conn = None
 
         if decision == "retire":
-            titre = f"✅ *Cas résolu — {c['nom_complet']} retiré de {c['nom_tontine']}*"
+            titre = f"✅ *Cas résolu : {c['nom_complet']} retiré de {c['nom_tontine']}*"
             au_membre = _t("cas.fin_participation", langue_ou_fr(c["whatsapp"]), nom=c["nom_tontine"])
         elif reactive:
-            titre = f"✅ *Cas résolu — {c['nom_complet']} réactivé*"
+            titre = f"✅ *Cas résolu : {c['nom_complet']} réactivé*"
             au_membre = _message_reprise(c["nom_tontine"], langue_ou_fr(c["whatsapp"]))
         else:
             statut = actuel["statut"] if actuel else "aucune adhésion"
-            titre = (f"ℹ️ *Cas clos — {c['nom_complet']} n'était plus en pause (statut : {statut})*\n"
+            titre = (f"ℹ️ *Cas clos : {c['nom_complet']} n'était plus en pause (statut : {statut})*\n"
                      f"Adhésion inchangée.")
             au_membre = None
-        aux_admins = (f"🤝 *CAS DIFFICILE CLOS — {c['nom_tontine']}*\n"
+        aux_admins = (f"🤝 *CAS DIFFICILE CLOS, {c['nom_tontine']}*\n"
                       f"Membre : *{c['nom_complet']}*\nDécision : *{decision}*")
         envois = [(a["whatsapp"], aux_admins) for a in autres]
         if au_membre:
