@@ -144,7 +144,7 @@ def comptabilite_badf_quotidienne():
             recouvrement = int((dettes["encaisse"] / total_facture) * 100)
 
         msg = (
-            f"💼 *COMPTABILITÉ BADF — {today.strftime('%d/%m/%Y')}*\n"
+            f"💼 *COMPTABILITÉ BADF, {today.strftime('%d/%m/%Y')}*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
 
             f"📊 *AUJOURD'HUI*\n"
@@ -251,7 +251,7 @@ def surveillance_anomalies_quotidienne():
                 z = (cotis_jour - float(stats_30j["moy"])) / float(stats_30j["ecart"])
                 if z > 3:
                     alertes.append(
-                        f"📈 PIC ANORMAL — *{t['nom']}*\n"
+                        f"📈 PIC ANORMAL, *{t['nom']}*\n"
                         f"   {cotis_jour} cotisations aujourd'hui "
                         f"(moyenne {stats_30j['moy']:.1f}, z={z:.1f})\n"
                         f"   → Vérifier que l'admin n'enregistre pas des paiements fictifs"
@@ -272,7 +272,7 @@ def surveillance_anomalies_quotidienne():
         """)
         for h in hash_partages:
             alertes.append(
-                f"🔄 HASH PARTAGÉ — fraude inter-groupes\n"
+                f"🔄 HASH PARTAGÉ : fraude inter-groupes\n"
                 f"   Screenshot {h['hash'][:12]}... soumis dans "
                 f"{h['nb_tontines']} tontines différentes\n"
                 f"   → Bannissement automatique recommandé"
@@ -293,7 +293,7 @@ def surveillance_anomalies_quotidienne():
         """)
         for a in admins_retardataires:
             alertes.append(
-                f"⏰ FMP LENTS — *{a['admin_wa']}*\n"
+                f"⏰ FMP LENTS, *{a['admin_wa']}*\n"
                 f"   Paie en moyenne {a['jours_moyens']:.1f} jours après facturation\n"
                 f"   Total reçu : {a['total_du']:,} FCFA"
             )
@@ -313,7 +313,7 @@ def surveillance_anomalies_quotidienne():
         """)
         for v in velocite_suspecte:
             alertes.append(
-                f"⚡ VÉLOCITÉ ANORMALE — *{v['nom_complet']}*\n"
+                f"⚡ VÉLOCITÉ ANORMALE, *{v['nom_complet']}*\n"
                 f"   {v['nb_cotis_jour']} cotisations en 24h ({v['whatsapp']})\n"
                 f"   → Possible compte mule ou blanchiment"
             )
@@ -335,7 +335,7 @@ def surveillance_anomalies_quotidienne():
         for ts in tontines_suspectes:
             ratio = int((ts["suspects"] / ts["total"]) * 100)
             alertes.append(
-                f"🚨 TONTINE À RISQUE — *{ts['nom']}*\n"
+                f"🚨 TONTINE À RISQUE, *{ts['nom']}*\n"
                 f"   {ts['suspects']}/{ts['total']} bouffages bloqués ({ratio}%)\n"
                 f"   → Pattern d'admin truqueur possible"
             )
@@ -346,7 +346,7 @@ def surveillance_anomalies_quotidienne():
         # ── Envoi du rapport au owner SEULEMENT si anomalies détectées ────
         if alertes:
             msg = (
-                f"🛡️ *SURVEILLANCE PROACTIVE — {today.strftime('%d/%m/%Y')}*\n"
+                f"🛡️ *SURVEILLANCE PROACTIVE, {today.strftime('%d/%m/%Y')}*\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"{len(alertes)} anomalie(s) détectée(s) :\n\n"
                 + "\n\n".join(alertes)
@@ -435,7 +435,7 @@ def zto_supervision_quotidienne():
         uptime_str = f"{uptime_d}j {uptime_h % 24}h" if uptime_d > 0 else f"{uptime_h}h {(uptime_sec % 3600) // 60}min"
 
         msg = (
-            f"🛠️ *RAPPORT OPS — {datetime.now().strftime('%d/%m %Hh%M')}*\n"
+            f"🛠️ *RAPPORT OPS, {datetime.now().strftime('%d/%m %Hh%M')}*\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"⚙️ *État système*\n"
             f"   Uptime          : {uptime_str}\n"
@@ -448,7 +448,7 @@ def zto_supervision_quotidienne():
             f"   Suspensions     : {stats_24h['suspensions']}\n"
             f"   Fraudes         : {stats_24h['fraudes']}\n\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            f"_Aucune action requise sauf si KO — auto-healing actif._"
+            f"_Aucune action requise sauf si KO : auto-healing actif._"
         )
         wa_owner(msg)
 
