@@ -50,7 +50,7 @@ from katechon.finance.paiement import (_get_retardataires, cotisations_manquante
                                       declencher_bouffage_manuel)
 from katechon.finance.trust_graph import (_update_score_confiance, calculer_score_risque_fugue,
                                           enregistrer_issue, journaliser_score, probabilite_mesuree, texte_faits,
-                                          argent_en_jeu, texte_argent)
+                                          argent_en_jeu, texte_argent, ligne_pourcentage)
 from katechon.messaging.messages import MSG_DISSUASION
 from katechon.core.langue import langue_ou_fr
 from katechon.messaging.i18n import t as _t
@@ -707,7 +707,7 @@ def _payer_passage(conn, t: dict, passage: dict, rattrapage: bool = False) -> No
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
             f"Bénéficiaire : *{passage['nom_complet']}* {emoji_tg}\n\n"
             f"{texte_faits(score_trust.get('faits'), score_trust['signaux'], '  ')}\n"
-            f"📊 _{probabilite_mesuree(conn, score_trust['score'])}_\n"
+            f"{ligne_pourcentage(probabilite_mesuree(conn, score_trust['score']))}"
             f"{texte_argent(argent_en_jeu(conn, t['id'], passage['id']))}\n"
             f"Le bouffage se déclenche normalement : il est déjà trop tard pour le retenir "
             f"(les décisions DERNIER / BLOQUER se prennent sur l'alerte de 05:33).\n\n"
