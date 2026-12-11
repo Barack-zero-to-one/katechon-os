@@ -46,8 +46,7 @@ FR_MEMBRE = {
                     "Votre reçu a été reçu mais n'a pas pu être enregistré.\n"
                     f"Contactez votre admin.\n\n{_PRO}"),
     "recu.places": "\n📋 *{nb} places* × {mise:,} FCFA = *{total:,} FCFA*",
-    "recu.deja_recu": ("📸 Ce reçu est déjà enregistré (*{montant:,} FCFA*) et attend la validation "
-                       "de l'admin. Inutile de le renvoyer."),
+    "recu.deja_recu": "📸 Ce reçu est déjà enregistré et attend la validation de l'admin. Inutile de le renvoyer.",
     "recu.deja_valide": "✅ Ce reçu est déjà validé (*{montant:,} FCFA*). Inutile de le renvoyer.",
     "recu.trop_ancien": ("❌ *Capture refusée*\n\n"
                          "Ce reçu est daté du *{date}* : il a plus de 24 h.\n"
@@ -60,6 +59,16 @@ FR_MEMBRE = {
                         "Bonjour *{membre}*,{places}\n\n"
                         "Votre reçu de *{montant:,} FCFA* a été transmis à votre admin.\n\n"
                         f"Vous serez notifié dès validation.\n\n{_PRO}"),
+    "recu.enregistre_ecart": ("📸 *Reçu enregistré — {nom}*\n\n"
+                              "Bonjour *{membre}*,{places}\n\n"
+                              "Votre reçu montre *{lu:,} FCFA* alors que *{attendu:,} FCFA* sont attendus.\n"
+                              "Il a été transmis à votre admin, qui vérifiera le paiement.\n\n"
+                              f"Vous serez notifié dès validation.\n\n{_PRO}"),
+    "recu.enregistre_non_lu": ("📸 *Reçu enregistré — {nom}*\n\n"
+                               "Bonjour *{membre}*,{places}\n\n"
+                               "Votre reçu a été transmis à votre admin.\n"
+                               "Le montant n'a pas pu être lu : votre admin le vérifie (*{attendu:,} FCFA* attendus).\n\n"
+                               f"Vous serez notifié dès validation.\n\n{_PRO}"),
 
     # ── Cotisations (paiement) ───────────────────────────────────────────────
     "cotis.confirmee": (f"✅ *COTISATION CONFIRMÉE, {{nom}}*\n{_S26}\n\n"
@@ -290,8 +299,7 @@ EN_MEMBRE = {
                     "Your receipt arrived but could not be recorded.\n"
                     f"Contact your admin.\n\n{_PRO_EN}"),
     "recu.places": "\n📋 *{nb} seats* × {mise:,} FCFA = *{total:,} FCFA*",
-    "recu.deja_recu": ("📸 This receipt is already recorded (*{montant:,} FCFA*) and waits for the "
-                       "admin's validation. No need to send it again."),
+    "recu.deja_recu": "📸 This receipt is already recorded and waits for the admin's validation. No need to send it again.",
     "recu.deja_valide": "✅ This receipt is already validated (*{montant:,} FCFA*). No need to send it again.",
     "recu.trop_ancien": ("❌ *Screenshot refused*\n\n"
                          "This receipt is dated *{date}*: it is more than 24 hours old.\n"
@@ -304,6 +312,16 @@ EN_MEMBRE = {
                         "Hello *{membre}*,{places}\n\n"
                         "Your receipt of *{montant:,} FCFA* has been sent to your admin.\n\n"
                         f"You will be notified once it is approved.\n\n{_PRO_EN}"),
+    "recu.enregistre_ecart": ("📸 *Receipt recorded — {nom}*\n\n"
+                              "Hello *{membre}*,{places}\n\n"
+                              "Your receipt shows *{lu:,} FCFA* while *{attendu:,} FCFA* are expected.\n"
+                              "It has been sent to your admin, who will check the payment.\n\n"
+                              f"You will be notified once it is approved.\n\n{_PRO_EN}"),
+    "recu.enregistre_non_lu": ("📸 *Receipt recorded — {nom}*\n\n"
+                               "Hello *{membre}*,{places}\n\n"
+                               "Your receipt has been sent to your admin.\n"
+                               "The amount could not be read: your admin checks it (*{attendu:,} FCFA* expected).\n\n"
+                               f"You will be notified once it is approved.\n\n{_PRO_EN}"),
 
     "cotis.confirmee": (f"✅ *CONTRIBUTION CONFIRMED, {{nom}}*\n{_S26}\n\n"
                         "Hello *{membre}*,\n\n"

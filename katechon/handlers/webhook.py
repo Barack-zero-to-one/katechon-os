@@ -983,9 +983,21 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
         if periodes > 1:
             places_info += _t("recu.avance", lang, n=periodes)
 
-        # Accusé au membre
-        wa_prive(wa, _t("recu.enregistre", lang, nom=adhesion["nom"], membre=membre["nom_complet"],
-                        places=places_info, montant=montant_attendu * periodes))
+        # Accusé au membre : le montant LU sur le reçu, jamais l'attendu présenté comme lu.
+        # (Ce qui est enregistré reste l'attendu, comme en v9.18 : l'admin confirme après
+        # avoir vérifié l'argent sur son téléphone.)
+        lu_sur_recu = lecture.get("montant") if lecture.get("ok") else None
+        total = montant_attendu * periodes
+        if not lu_sur_recu:
+            accuse = _t("recu.enregistre_non_lu", lang, nom=adhesion["nom"], membre=membre["nom_complet"],
+                        places=places_info, attendu=total)
+        elif lu_sur_recu != total:
+            accuse = _t("recu.enregistre_ecart", lang, nom=adhesion["nom"], membre=membre["nom_complet"],
+                        places=places_info, lu=lu_sur_recu, attendu=total)
+        else:
+            accuse = _t("recu.enregistre", lang, nom=adhesion["nom"], membre=membre["nom_complet"],
+                        places=places_info, montant=total)
+        wa_prive(wa, accuse)
 
         # Notifier l'admin
         places_txt  = f" ({nb_places} places)" if nb_places > 1 else ""
@@ -996,6 +1008,8 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                 f"({lecture.get('operateur','?')}) "
                 f", confiance *{lecture.get('confiance','?')}*\n"
             )
+        else:
+            vision_txt = "📱 Montant non lu sur l'image : vérifiez-le sur votre téléphone.\n"
         alerte_txt = "🚨 *MONTANT SUSPECT : vérifiez avant de confirmer*\n\n" if fraude_visuelle else ""
         # Date du paiement illisible (ni référence datée ni date OCR) : l'admin vérifie.
         date_txt_admin = ("" if si.dates_du_recu(lecture if lecture.get("ok") else {})
