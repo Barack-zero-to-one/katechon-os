@@ -182,7 +182,9 @@ One protocol. Every informal economy. No competitor has built cross-ROSCA infras
 
 ## Phase 2: The USDC Layer
 
-Phase 2 protects ROSCA savings against inflation. The float of each tontine, the money collected and waiting for its payout, is held in USDC instead of a local currency that loses value, and the yield earned on that idle float is shared between the members and the protocol. Members never touch crypto: they contribute and get paid with the mobile money they already use.
+Phase 2 protects ROSCA savings against inflation. The float of each tontine, the money collected and waiting for its payout, is held in USDC on Solana instead of a local currency that loses value, and the yield earned on that idle float is shared between the members and the protocol. Members never touch crypto: they contribute and get paid with the mobile money they already use.
+
+The first building block is already in the code: [`solana/`](solana/) simulates the treasury vault of a tontine on Solana, with contributions entering the vault as USDC and the payout sent to the member of the turn.
 
 ### ACHILLE OS: Cross-Border and B2B Settlement Layer
 
