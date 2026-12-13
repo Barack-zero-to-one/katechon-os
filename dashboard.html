@@ -54,6 +54,10 @@ td{padding:4px 6px 4px 0;border-bottom:1px solid #0d0d0d}
     <div id="p-tontines"><span class="gray">Chargement&#8230;</span></div>
   </div>
   <div class="panel">
+    <div class="panel-title">&#9656; Membres r&#233;seau</div>
+    <div id="p-reseau"><span class="gray">Chargement&#8230;</span></div>
+  </div>
+  <div class="panel">
     <div class="panel-title">&#9656; Flux financier &mdash; aujourd&#x2019;hui</div>
     <div id="p-revenus"><span class="gray">Chargement&#8230;</span></div>
   </div>
@@ -85,6 +89,15 @@ function render(d){
   document.getElementById('s-uptime').textContent=d.uptime;
   document.getElementById('s-ts').textContent=d.ts;
   document.getElementById('s-last').textContent='Dernier refresh : '+d.ts;
+
+  // Membres réseau : personnes uniques, participations et places
+  var mb=d.membres||{personnes:0,participations:0,places:0};
+  document.getElementById('p-reseau').innerHTML=
+    '<div class="stats" style="grid-template-columns:1fr 1fr 1fr">'+
+    '<div class="stat-box"><div class="stat-val green">'+esc(mb.personnes)+'</div><div class="stat-lbl">PERSONNES UNIQUES</div></div>'+
+    '<div class="stat-box"><div class="stat-val amber">'+esc(mb.participations)+'</div><div class="stat-lbl">PARTICIPATIONS</div></div>'+
+    '<div class="stat-box"><div class="stat-val white">'+esc(mb.places)+'</div><div class="stat-lbl">PLACES</div></div>'+
+    '</div><div class="gray" style="font-size:10px;margin-top:8px">Une m&#234;me personne peut &#234;tre dans plusieurs tontines : elle compte une fois en personnes et une fois par tontine en participations. WhatsApp et Telegram comptent encore &#224; part. Suspendus et bannis exclus.</div>';
 
   // Tontines
   var tt=d.tontines;

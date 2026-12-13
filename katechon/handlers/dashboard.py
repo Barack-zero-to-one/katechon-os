@@ -145,6 +145,23 @@ def register_dashboard(app, *, get_conn, release_conn, bot_start, dash_token,
                 cur.execute("SELECT COALESCE(SUM(montant), 0) FROM dettes_ira WHERE statut='Due'")
                 ira_total = cur.fetchone()[0]
 
+                # Membres du réseau : une personne inscrite dans plusieurs tontines
+                # compte une fois en personnes et une fois par tontine en
+                # participations. Même filtre que nb_membres_cotisants : un
+                # suspendu ou un banni n'est pas compté.
+                cur.execute("""
+                    SELECT COUNT(DISTINCT a.membre_id),
+                           COUNT(a.id),
+                           COALESCE(SUM(a.nombre_places), 0)
+                    FROM adhesions a
+                    JOIN tontines t ON t.id = a.tontine_id
+                    JOIN membres  m ON m.id = a.membre_id
+                    WHERE a.statut = 'Actif' AND t.statut = 'Active'
+                      AND m.statut_global NOT IN ('Suspendu_global', 'Banni')
+                """)
+                r = cur.fetchone()
+                membres = {"personnes": int(r[0]), "participations": int(r[1]), "places": int(r[2])}
+
                 cur.execute("""
                     SELECT type_event, details, date_heure
                     FROM audit_log
@@ -167,6 +184,7 @@ def register_dashboard(app, *, get_conn, release_conn, bot_start, dash_token,
                     "cotis_attente": cotis_attente,
                     "bouffages":    bouffages,
                     "ira_total":    ira_total,
+                    "membres":      membres,
                     "gmv_jour":     gmv_jour,
                     "gmv_total":    gmv_total,
                     "activite":     activite,
