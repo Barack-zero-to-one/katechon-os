@@ -3,6 +3,11 @@ ENV
 *.env
 .env*
 
+# Solana keypairs (phase 2 simulation): never in the repo
+solana/*.json
+*keypair*.json
+id.json
+
 # Logs & backups runtime
 logs/
 *.log
