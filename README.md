@@ -182,17 +182,17 @@ One protocol. Every informal economy. No competitor has built cross-ROSCA infras
 
 ## Phase 2: The USDC Layer
 
-Phase 2 protects ROSCA savings against inflation. The float of each tontine, the money collected and waiting for its payout, is held in USDC on Solana instead of a local currency that loses value, and the yield earned on that idle float is shared between the members and the protocol. Members never touch crypto: they contribute and get paid with the mobile money they already use.
+Phase 2 protects ROSCA savings against inflation. The float of each ROSCA, the money collected and waiting for its payout, is held in USDC on Solana instead of a local currency that loses value, and the yield earned on that idle float is shared between the members and the protocol. Members never touch crypto: they contribute and get paid with the mobile money they already use.
 
-The first building block is already in the code: [`solana/`](solana/) simulates the treasury vault of a tontine on Solana, with contributions entering the vault as USDC and the payout sent to the member of the turn.
+The first building block is already in the code: [`solana/`](solana/) simulates the treasury vault of a ROSCA on Solana, with contributions entering the vault as USDC and the payout sent to the member of the turn.
 
 ### ACHILLE OS: Cross-Border and B2B Settlement Layer
 
 ACHILLE OS never stands outside KATECHON OS: it is the continuation of the Phase 2 integrations. A simple prompt on WhatsApp sends money from one country to another in USDC, and the user never has to know what crypto is.
 
-**P2P across borders.** From Cameroon, the user writes on WhatsApp "send 20 dollars to +225 XXXXXXXXXX". He validates the USSD push on his phone through MoMo or Orange Money, and the recipient in Côte d'Ivoire receives the money in under 5 seconds, with a PDF receipt generated on the fly.
+**P2P across borders.** Sending money abroad is still a bank monopoly: a $200 transfer through a bank costs 14.55% in fees on average, Sub-Saharan Africa is the most expensive region in the world to receive money (8.78% against a 6.49% global average, [World Bank, Q1 2025](https://remittanceprices.worldbank.org)), and the money can take days to arrive. ACHILLE OS breaks that monopoly. From Cameroon, the user writes on WhatsApp "send 20 dollars to +225 XXXXXXXXXX". He validates the USSD push on his phone through MoMo or Orange Money, and the recipient in Côte d'Ivoire receives the money in under 5 seconds, with a PDF receipt generated on the fly. The same message reaches anyone in São Paulo, Jakarta, Nairobi, Mumbai or Manila, paid in the local currency on the rail people already use there: PIX, QRIS, M-Pesa, UPI, GCash. No bank account, no card, no waiting: an economy where anyone can send money to anyone, as simply as sending a message.
 
-**B2B settlement.** An importer pays his supplier abroad, in any country he imports from, from his own currency. ACHILLE OS computes the exchange rate from his currency (FCFA for example), he validates the push, and the supplier is settled via USDC through a partner in the supplier's local currency (RMB, for example), with no bank card.
+**B2B settlement.** The Global South buys from the whole world, and trade with China alone reached a record $348 billion for Africa and $565 billion for Latin America in 2025 (China customs). The importers behind that trade still depend on banks. In Central Africa, foreign currency requests stay blocked for weeks. In Bolivia, the dollar shortage left importers unable to pay their suppliers at the official rate. Everywhere, correspondent banks pull out of small corridors, and Africa alone carries a $74 billion trade finance gap that falls first on small businesses ([African Development Bank](https://www.afdb.org), 2024). ACHILLE OS replaces that path. An importer in Douala or São Paulo pays his supplier abroad, in any country he imports from, from his own currency. ACHILLE OS computes the exchange rate from his currency (FCFA for example), he validates the push, and the supplier is settled via USDC through a partner in the supplier's local currency (RMB, for example), with no bank card.
 
 ---
 
@@ -203,6 +203,8 @@ ACHILLE OS never stands outside KATECHON OS: it is the continuation of the Phase
 | 1 | **USDC conversion spread** | Basis-point margin on each fiat ↔ USDC conversion |
 | 2 | **Shared yield** | Yield earned on idle ROSCA float in USDC, shared between the members and the protocol |
 | 3 | **Credit underwriting** | Origination fee on USDC micro-loans priced by Trust Graph score |
+| 4 | **Cross-border transfer fee (ACHILLE OS)** | Small fee on each P2P transfer sent by message, a fraction of what banks charge |
+| 5 | **B2B settlement margin (ACHILLE OS)** | Margin on the exchange rate ACHILLE OS computes for each supplier payment settled via USDC |
 
 ---
 
