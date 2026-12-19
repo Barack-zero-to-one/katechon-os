@@ -27,3 +27,15 @@ The devnet mode sends real devnet transactions and prints their explorer links. 
 Options: `--places` (default 12), `--cotisation` in FCFA per place (default 100000), `--taux` in FCFA per USDC.
 
 Run it as a file, as above. The folder has no `__init__.py` on purpose, so it never hides the `solana` package from PyPI.
+
+## Closed-loop simulation and benchmarks
+
+Five more scripts build on `coffre_usdc.py`. The results are in [BENCHMARKS.md](BENCHMARKS.md).
+
+* `grand_livre.py`: an integer ledger in micro-USDC, FCFA and BRL centavos, with an exact accounting check.
+* `coffre_parts.py`: a vault with shares, priced like ERC-4626, that compares a real ROSCA with locked savings over 12 months (`python solana/coffre_parts.py`).
+* `boucle_fermee.py`: the closed-loop harness. It runs a relayer, Mobile Money to PIX transfers through a Brazil LP, 30 second quotes, compliance checks, injected RPC and PIX failures, and a monthly load test. After every step, the chain must equal the ledger (`python solana/boucle_fermee.py --mode rosca`).
+* `preuves_devnet.py`: one representative cycle in 4 transactions, with Explorer links. It runs locally by default, or on the public devnet with `--devnet --keypair C:/path/outside/the/repo/payer.json` and a payer holding at least 0.1 SOL.
+* `achille.py`: ACHILLE OS, global payments between the 10 largest remittance recipients of the Global South, the diaspora and the Gulf, in 130 corridors and 14 currencies, with one liquidity provider per recipient (`python solana/achille.py`). `--devnet` sends one transfer through 15 corridors on the public devnet.
+
+Reports are written to a folder in your home directory, never inside the repository.
