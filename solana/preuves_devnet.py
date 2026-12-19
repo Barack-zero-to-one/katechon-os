@@ -148,6 +148,15 @@ class ChaineLiteSVM:
         return _supply_mint(self.svm.get_account(mint).data)
 
 
+def _limite_de_debit(e) -> bool:
+    """Vrai si l'erreur, ou une de ses causes, est un HTTP 429 (rate limit du RPC public)."""
+    while e is not None:
+        if "429" in str(e):
+            return True
+        e = e.__cause__ or e.__context__
+    return False
+
+
 class ClientRPC:
     """Client RPC (AsyncClient de solana-py, pilote sur une boucle dediee), retry sur 429."""
 
@@ -163,8 +172,8 @@ class ClientRPC:
         for essai in range(TENTATIVES_RPC):
             try:
                 return self.boucle.run_until_complete(f(*a, **k))
-            except Exception as e:      # le client remonte le 429 en exception HTTP
-                if "429" not in str(e) or essai == TENTATIVES_RPC - 1:
+            except Exception as e:      # solana-py cache le 429 dans la cause de son exception
+                if not _limite_de_debit(e) or essai == TENTATIVES_RPC - 1:
                     raise
                 time.sleep(2 ** essai)
 
