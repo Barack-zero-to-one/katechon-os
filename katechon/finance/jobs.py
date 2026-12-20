@@ -1265,9 +1265,9 @@ def detecter_fugitifs():
                 # l'autre). Seul liste_passage.date_paiement de CETTE tontine fait foi.
                 dernier_bouffage_tontine = fetchone(conn, """
                     SELECT id, cycle, date_paiement FROM liste_passage
-                    WHERE membre_id=%s AND tontine_id=%s AND statut='Paye'
-                    ORDER BY date_paiement DESC LIMIT 1
-                """, (m["id"], t["id"]))
+                    WHERE membre_id=%s AND tontine_id=%s AND cycle=%s AND statut='Paye'
+                    ORDER BY date_paiement DESC NULLS LAST LIMIT 1
+                """, (m["id"], t["id"], t["cycle_actuel"]))
                 if not dernier_bouffage_tontine or not dernier_bouffage_tontine["date_paiement"]:
                     continue  # jamais bouffé dans CETTE tontine → pas de fugue post-bouffage possible ici
                 dernier_bouffage = dernier_bouffage_tontine["date_paiement"]

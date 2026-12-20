@@ -929,7 +929,7 @@ def calculer_score_risque_fugue(conn, membre_id: int, tontine_id: int) -> dict:
         dernier_bouffage = fetchone(conn, """
             SELECT date_bouffage FROM liste_passage
             WHERE membre_id=%s AND tontine_id=%s AND statut='Paye'
-            ORDER BY date_bouffage DESC LIMIT 1
+            ORDER BY date_bouffage DESC NULLS LAST LIMIT 1
         """, (membre_id, tontine_id))
 
         if dernier_bouffage and dernier_bouffage["date_bouffage"]:
