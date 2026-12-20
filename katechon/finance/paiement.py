@@ -1183,7 +1183,7 @@ def demarrer_nouveau_cycle(tontine_id: int, admin_wa: str) -> str:
     """
     Lance un nouveau cycle pour la tontine.
     - Incrémente cycle_actuel
-    - Remet tous les passages en statut En_attente
+    - Garde les tours du cycle fermé et crée ceux du nouveau cycle (En_attente)
     - Remet les adhesions en Actif
     - Libère les cautions restantes
     - Annonce dans le groupe
@@ -1229,13 +1229,9 @@ def demarrer_nouveau_cycle(tontine_id: int, admin_wa: str) -> str:
             enregistrer_issue(conn, r["membre_id"], tontine_id, "cycle_honore", "nouveau_cycle",
                               r["id"], ancien_cycle)
 
-        # Remettre les passages en attente pour le nouveau cycle
-        # (on garde la même liste, juste on remet les statuts)
-        q(conn, """UPDATE liste_passage
-                   SET statut='En_attente', date_paiement=NULL,
-                       numero_cashout=NULL, operateur_cashout=NULL
-                   WHERE tontine_id=%s AND cycle=%s""",
-          (tontine_id, ancien_cycle))
+        # Les tours du cycle qui se ferme restent tels quels (statut, date de paiement,
+        # numéro de cashout) : c'est la preuve de qui a bouffé, quand et sur quel numéro.
+        # Le nouveau cycle reçoit ses propres lignes ci-dessous.
 
         # Dupliquer la liste pour le nouveau cycle — REWARD : priorité de rotation.
         # Les membres parfaits (0 slip) sont promus en tête, mulligan (1 slip) ensuite,
