@@ -922,15 +922,16 @@ def calculer_score_risque_fugue(conn, membre_id: int, tontine_id: int) -> dict:
         score += signaux_faibles
 
         # ── Feature 8 : Comportement POST-bouffage (poids 20) ───────────────
-        # Signal le plus important : après avoir encaissé lors du cycle précédent,
-        # le membre a-t-il continué à cotiser normalement ?
+        # Signal le plus important : après avoir encaissé dans le cycle en cours,
+        # le membre a-t-il continué à cotiser normalement ? Un bouffage d'un cycle
+        # fermé ne compte pas : le cycle fini, il ne doit plus rien (décision du 20/12).
         # Un fuyard typique disparaît dans les 30 jours qui suivent son bouffage.
         cotis_post = None
         dernier_bouffage = fetchone(conn, """
             SELECT date_bouffage FROM liste_passage
-            WHERE membre_id=%s AND tontine_id=%s AND statut='Paye'
+            WHERE membre_id=%s AND tontine_id=%s AND cycle=%s AND statut='Paye'
             ORDER BY date_bouffage DESC NULLS LAST LIMIT 1
-        """, (membre_id, tontine_id))
+        """, (membre_id, tontine_id, tontine["cycle_actuel"]))
 
         if dernier_bouffage and dernier_bouffage["date_bouffage"]:
             date_b = dernier_bouffage["date_bouffage"]
