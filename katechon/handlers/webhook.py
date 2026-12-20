@@ -826,12 +826,10 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                 ecart_pct = ecart / montant_attendu * 100
 
                 if ecart_pct > 10:
-                    # Montant ne correspond pas — suspect
+                    # Montant ne correspond pas : un soupçon, jamais une fraude comptée.
+                    # Une erreur de lecture OCR ou un paiement partiel ne doit pas mener
+                    # au bannissement automatique ; l'admin vérifie et décide (OUI / NON).
                     fraude_visuelle = True
-                    incrementer_tentatives_fraude(
-                        membre["id"],
-                        f"Montant lu {montant_lu:,} FCFA ≠ attendu {montant_attendu:,} FCFA"
-                    )
                     admin_alerte = fetchone(conn,
                         "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s LIMIT 1",
                         (adhesion["tontine_id"],))
@@ -916,11 +914,8 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
         """, (membre["id"], adhesion["tontine_id"]))["n"]
 
         if nb_aujourd_hui >= 1:
-            # Déjà soumis aujourd'hui — suspect
-            incrementer_tentatives_fraude(
-                membre["id"],
-                f"Soumission multiple screenshot, {nb_aujourd_hui+1}ème tentative aujourd'hui"
-            )
+            # Déjà soumis aujourd'hui : un soupçon, jamais une fraude comptée (capture
+            # plus nette renvoyée, autre période payée). L'admin est alerté et décide.
             # Alerte immédiate à l'admin
             admin_alerte = fetchone(conn,
                 "SELECT whatsapp FROM admins_groupe WHERE tontine_id=%s LIMIT 1",
