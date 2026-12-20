@@ -42,6 +42,10 @@ FR_MEMBRE = {
     "recu.deuxieme": ("⚠️ *Attention, {nom}*\n\n"
                       "Vous avez déjà soumis un screenshot aujourd'hui.\n"
                       f"Votre nouveau reçu a été transmis à l'admin pour vérification.\n\n{_PRO}"),
+    "recu.trop_de_captures": ("⚠️ *Trop de reçus aujourd'hui, {nom}*\n\n"
+                              "Vous avez déjà envoyé {nb} reçus aujourd'hui.\n"
+                              "Celui-ci n'est pas enregistré : attendez que votre admin les vérifie.\n\n"
+                              f"{_PRO}"),
     "recu.erreur": ("⚠️ *Erreur technique, {nom}*\n\n"
                     "Votre reçu a été reçu mais n'a pas pu être enregistré.\n"
                     f"Contactez votre admin.\n\n{_PRO}"),
@@ -295,6 +299,10 @@ EN_MEMBRE = {
     "recu.deuxieme": ("⚠️ *Attention, {nom}*\n\n"
                       "You have already sent a screenshot today.\n"
                       f"Your new receipt has been sent to the admin for checking.\n\n{_PRO_EN}"),
+    "recu.trop_de_captures": ("⚠️ *Too many receipts today, {nom}*\n\n"
+                              "You have already sent {nb} receipts today.\n"
+                              "This one is not recorded: wait for your admin to check them.\n\n"
+                              f"{_PRO_EN}"),
     "recu.erreur": ("⚠️ *Technical error, {nom}*\n\n"
                     "Your receipt arrived but could not be recorded.\n"
                     f"Contact your admin.\n\n{_PRO_EN}"),

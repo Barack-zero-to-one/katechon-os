@@ -639,6 +639,10 @@ def _fausse_capture(conn, membre: dict, tontine_id: int, wa: str, original: dict
     return r
 
 
+# Reçus enregistrés par membre et par jour au-delà desquels une capture est refusée.
+MAX_CAPTURES_JOUR = 3
+
+
 def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
                                           caption: str, group_id: str = "", reprise: bool = False):
     """
@@ -726,6 +730,21 @@ def _traiter_screenshot_cotisation_bytes(wa: str, image_bytes: bytes,
         if not adhesion:
             if group_id:
                 wa_prive(wa, _t("recu.non_configuree", langue_ou_fr(wa, conn)))
+            return
+
+        # Plafond du jour : au-delà de MAX_CAPTURES_JOUR reçus enregistrés aujourd'hui,
+        # la capture est refusée sans rien enregistrer et sans alerter l'admin, pour
+        # qu'un membre ne puisse pas l'inonder. Ce n'est jamais une fraude comptée.
+        nb_du_jour = fetchone(conn, """
+            SELECT COUNT(*) n FROM cotisations_manuelles
+            WHERE membre_id=%s AND tontine_id=%s
+              AND date_soumission::date = CURRENT_DATE
+        """, (membre["id"], adhesion["tontine_id"]))["n"]
+        if nb_du_jour >= MAX_CAPTURES_JOUR:
+            log_audit("SCREENSHOT_LIMITE_JOUR",
+                      f"Membre:{membre['id']} | capture refusée, {nb_du_jour} déjà enregistrées aujourd'hui", wa)
+            wa_prive(wa, _t("recu.trop_de_captures", langue_ou_fr(wa, conn),
+                            nom=adhesion["nom"], nb=nb_du_jour))
             return
 
         # Capture visuellement identique à celle d'un AUTRE membre de la tontine : preuve
