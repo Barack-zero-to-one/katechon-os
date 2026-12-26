@@ -398,8 +398,8 @@ def _owner_tontines_actives() -> str:
                 "SELECT COUNT(*) n FROM adhesions WHERE tontine_id=%s AND statut='Actif'",
                 (t["id"],))["n"]
             nb_bouffes = fetchone(conn,
-                "SELECT COUNT(*) n FROM liste_passage WHERE tontine_id=%s AND statut='Paye'",
-                (t["id"],))["n"]
+                "SELECT COUNT(*) n FROM liste_passage WHERE tontine_id=%s AND cycle=%s AND statut='Paye'",
+                (t["id"], t["cycle_actuel"]))["n"]
             fmp_total = fetchone(conn, """
                 SELECT COALESCE(SUM(frais_fmp), 0) v FROM transactions
                 WHERE tontine_id=%s AND statut='Confirmee'
